@@ -1,0 +1,1286 @@
+import React, { useEffect, useRef } from 'react';
+import {
+  DISTRICTS,
+  GREEN_ZONES,
+  MAINLAND_POLYGON,
+  MOUNTAIN_CONTOURS,
+  QUARRY_POLYGONS,
+  RAIL_LINES,
+  URBAN_BLOCKS,
+  WATER_BODIES,
+  WATER_ISLANDS,
+} from '../data/paradiseBasemap';
+import {
+  BILLBOARD_COORDS,
+  PARADISE_POIS,
+  POI_CATEGORY_META,
+  SMASH_GATE_COORDS,
+} from '../data/paradisePOIs';
+import {
+  ROAD_LABEL_ANCHORS,
+  ROAD_SECTION_COUNT,
+  ROAD_SECTION_DATA,
+  ROAD_SECTION_STRIDE,
+} from '../data/paradiseRoadData';
+import { TRAFFIC_LANE_DATA } from '../data/paradiseTrafficLanes';
+import {
+  DriveTheme,
+  MapLayerVisibility,
+  MapPOI,
+  RoadClass,
+  RoadLookupResult,
+  TelemetryFrame,
+} from '../types/navigation';
+import { lookupRoadAt } from '../utils/mapLookup';
+
+interface VectorMapCanvasProps {
+  theme: DriveTheme;
+  frame: TelemetryFrame;
+  layers: MapLayerVisibility;
+  selectedPin: { x: number; z: number; label: string } | null;
+  followCar: boolean;
+  headingUp: boolean;
+  zoomSignal: { delta: number; seq: number };
+  overviewSignal: number;
+  focusSignal: { x: number; z: number; zoom: number; seq: number };
+  onBreakFollow: () => void;
+  onToggleHeadingUp: () => void;
+  onSelectPoint: (
+    x: number,
+    z: number,
+    lookup: RoadLookupResult,
+    poi?: MapPOI
+  ) => void;
+}
+
+const CLS_LIST: RoadClass[] = ['street', 'arterial', 'highway', 'shortcut', 'car_park', 'offroad'];
+const DRAW_ORDER: RoadClass[] = ['offroad', 'shortcut', 'car_park', 'street', 'arterial', 'highway'];
+
+const HIGHWAY_SHIELDS: Array<{ x: number; z: number; label: string }> = [
+  { x: -3207, z: -2955, label: 'I-88' },
+  { x: -3415, z: -1877, label: 'I-88' },
+  { x: -1393, z: -2955, label: 'I-88' },
+  { x: 708, z: -2054, label: 'I-88' },
+  { x: 3029, z: -561, label: 'I-88' },
+  { x: 684, z: 837, label: 'I-88' },
+  { x: -372, z: -950, label: 'I-88' },
+  { x: -680, z: 1280, label: 'S. BAY' },
+];
+
+// === Pre-baked Path2D Basemap & Polygon Geometry ===
+function buildPolygonPath(pts: Array<[number, number]>): Path2D {
+  const path = new Path2D();
+  if (pts.length > 0) {
+    path.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      path.lineTo(pts[i][0], pts[i][1]);
+    }
+    path.closePath();
+  }
+  return path;
+}
+
+function getCompassPosition(width: number, height: number, hasInspector: boolean) {
+  if (width >= 640) {
+    return { x: width - 84, y: 36 };
+  }
+  return { x: width - 34, y: height - (hasInspector ? 96 : 36) };
+}
+
+const MAINLAND_PATH = buildPolygonPath(MAINLAND_POLYGON);
+
+const GREEN_ZONES_PATH = (() => {
+  const path = new Path2D();
+  for (const gz of GREEN_ZONES) {
+    if (gz.length === 0) continue;
+    path.moveTo(gz[0][0], gz[0][1]);
+    for (let i = 1; i < gz.length; i++) {
+      path.lineTo(gz[i][0], gz[i][1]);
+    }
+    path.closePath();
+  }
+  return path;
+})();
+
+const URBAN_BLOCKS_PATH = (() => {
+  const path = new Path2D();
+  for (const [bx, bz, bw, bh] of URBAN_BLOCKS) {
+    path.rect(bx, bz, bw, bh);
+  }
+  return path;
+})();
+
+const WATER_PATH = (() => {
+  const path = new Path2D();
+  for (const wb of WATER_BODIES) {
+    const pts = wb.polygon;
+    if (pts.length === 0) continue;
+    path.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      path.lineTo(pts[i][0], pts[i][1]);
+    }
+    path.closePath();
+  }
+  return path;
+})();
+
+const WATER_ISLANDS_PATH = (() => {
+  const path = new Path2D();
+  for (const isl of WATER_ISLANDS) {
+    const pts = isl.polygon;
+    if (pts.length === 0) continue;
+    path.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      path.lineTo(pts[i][0], pts[i][1]);
+    }
+    path.closePath();
+  }
+  return path;
+})();
+
+const MOUNTAIN_CONTOUR_PATHS = MOUNTAIN_CONTOURS.map((band) => {
+  const path = new Path2D();
+  for (const poly of band.polygons) {
+    if (poly.length < 3) continue;
+    path.moveTo(poly[0][0], poly[0][1]);
+    for (let i = 1; i < poly.length; i++) {
+      path.lineTo(poly[i][0], poly[i][1]);
+    }
+    path.closePath();
+  }
+  return { elevationM: band.elevationM, path };
+});
+
+const QUARRY_PATHS = QUARRY_POLYGONS.map((poly) => buildPolygonPath(poly));
+
+const RAIL_PATH = (() => {
+  const path = new Path2D();
+  for (const line of RAIL_LINES) {
+    if (line.length < 2) continue;
+    path.moveTo(line[0][0], line[0][1]);
+    for (let i = 1; i < line.length; i++) {
+      path.lineTo(line[i][0], line[i][1]);
+    }
+  }
+  return path;
+})();
+
+// Pre-bake 7,525 AI.DAT quads into 4 topological 3D layers x 6 classes + Tunnels
+interface LayerBucket {
+  fill: Record<RoadClass, Path2D>;
+  curb: Record<RoadClass, Path2D>;
+}
+
+function makeEmptyClassPaths(): Record<RoadClass, Path2D> {
+  return {
+    street: new Path2D(),
+    arterial: new Path2D(),
+    highway: new Path2D(),
+    shortcut: new Path2D(),
+    car_park: new Path2D(),
+    offroad: new Path2D(),
+  };
+}
+
+const TUNNEL_FILL_PATH = new Path2D();
+const TUNNEL_CURB_PATH = new Path2D();
+const ROAD_LAYERS: LayerBucket[] = [0, 1, 2, 3].map(() => ({
+  fill: makeEmptyClassPaths(),
+  curb: makeEmptyClassPaths(),
+}));
+
+(function bakeRoadPolygons() {
+  for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
+    const o = i * ROAD_SECTION_STRIDE;
+    const x0 = ROAD_SECTION_DATA[o];
+    const z0 = ROAD_SECTION_DATA[o + 1];
+    const x1 = ROAD_SECTION_DATA[o + 2];
+    const z1 = ROAD_SECTION_DATA[o + 3];
+    const x2 = ROAD_SECTION_DATA[o + 4];
+    const z2 = ROAD_SECTION_DATA[o + 5];
+    const x3 = ROAD_SECTION_DATA[o + 6];
+    const z3 = ROAD_SECTION_DATA[o + 7];
+    const meta = ROAD_SECTION_DATA[o + 9];
+
+    const seamMask = meta & 0x0f;
+    const cls = CLS_LIST[(meta >> 4) & 7] ?? 'street';
+    const layer = Math.min(3, (meta >> 7) & 3);
+    const isTunnel = ((meta >> 9) & 1) === 1;
+
+    const fillPath = isTunnel ? TUNNEL_FILL_PATH : ROAD_LAYERS[layer].fill[cls];
+    const curbPath = isTunnel ? TUNNEL_CURB_PATH : ROAD_LAYERS[layer].curb[cls];
+
+    fillPath.moveTo(x0, z0);
+    fillPath.lineTo(x1, z1);
+    fillPath.lineTo(x2, z2);
+    fillPath.lineTo(x3, z3);
+    fillPath.closePath();
+
+    // Only stroke exterior non-portal edges so connected segments have zero transverse seams
+    const vx = [x0, x1, x2, x3];
+    const vz = [z0, z1, z2, z3];
+    for (let k = 0; k < 4; k++) {
+      if ((seamMask & (1 << k)) === 0) {
+        const nk = (k + 1) & 3;
+        curbPath.moveTo(vx[k], vz[k]);
+        curbPath.lineTo(vx[nk], vz[nk]);
+      }
+    }
+  }
+})();
+
+// Pre-bake B5TRAFFIC.BNDL 6,131 lane strips
+const { TRAFFIC_STD_PATH, TRAFFIC_WIDE_PATH } = (() => {
+  const std = new Path2D();
+  const wide = new Path2D();
+  let ptr = 0;
+  const len = TRAFFIC_LANE_DATA.length;
+  while (ptr < len) {
+    const isWide = TRAFFIC_LANE_DATA[ptr++];
+    const count = TRAFFIC_LANE_DATA[ptr++];
+    const target = isWide ? wide : std;
+    if (count >= 2) {
+      target.moveTo(TRAFFIC_LANE_DATA[ptr], TRAFFIC_LANE_DATA[ptr + 1]);
+      for (let k = 1; k < count; k++) {
+        target.lineTo(TRAFFIC_LANE_DATA[ptr + k * 2], TRAFFIC_LANE_DATA[ptr + k * 2 + 1]);
+      }
+    }
+    ptr += count * 2;
+  }
+  return { TRAFFIC_STD_PATH: std, TRAFFIC_WIDE_PATH: wide };
+})();
+
+function lerpAngleDeg(a: number, b: number, t: number): number {
+  const diff = ((b - a + 540) % 360) - 180;
+  return (a + diff * t + 360) % 360;
+}
+
+interface ScreenRect {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+function overlapsAny(rects: ScreenRect[], candidate: ScreenRect): boolean {
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i];
+    if (
+      candidate.x1 < r.x2 &&
+      candidate.x2 > r.x1 &&
+      candidate.y1 < r.y2 &&
+      candidate.y2 > r.y1
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
+  theme,
+  frame,
+  layers,
+  selectedPin,
+  followCar,
+  headingUp,
+  zoomSignal,
+  overviewSignal,
+  focusSignal,
+  onBreakFollow,
+  onToggleHeadingUp,
+  onSelectPoint,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const stateRef = useRef({
+    theme,
+    frame,
+    layers,
+    selectedPin,
+    followCar,
+    headingUp,
+    onToggleHeadingUp,
+  });
+  stateRef.current = {
+    theme,
+    frame,
+    layers,
+    selectedPin,
+    followCar,
+    headingUp,
+    onToggleHeadingUp,
+  };
+
+  const camRef = useRef({
+    x: frame.x,
+    z: frame.z,
+    zoom: 0.38,
+    rotationRad: 0,
+  });
+  const flyTargetRef = useRef<{ x: number; z: number; zoom: number } | null>(null);
+  const smoothCarRef = useRef({
+    x: frame.x,
+    z: frame.z,
+    headingDeg: frame.headingDeg,
+  });
+
+  useEffect(() => {
+    if (zoomSignal.seq === 0) return;
+    flyTargetRef.current = null;
+    const factor = zoomSignal.delta > 0 ? 1.35 : 0.74;
+    camRef.current.zoom = Math.max(0.05, Math.min(2.8, camRef.current.zoom * factor));
+  }, [zoomSignal]);
+
+  useEffect(() => {
+    if (overviewSignal === 0) return;
+    const canvas = canvasRef.current;
+    const w = canvas?.clientWidth || window.innerWidth;
+    const h = canvas?.clientHeight || window.innerHeight;
+    const fitZoom = Math.min(w / 8600, h / 8000);
+    flyTargetRef.current = {
+      x: -550,
+      z: -920,
+      zoom: Math.max(0.05, Math.min(0.28, fitZoom)),
+    };
+    camRef.current.rotationRad = 0;
+  }, [overviewSignal]);
+
+  useEffect(() => {
+    if (focusSignal.seq === 0) return;
+    flyTargetRef.current = {
+      x: focusSignal.x,
+      z: focusSignal.z,
+      zoom: Math.max(0.05, Math.min(2.8, focusSignal.zoom)),
+    };
+  }, [focusSignal]);
+
+  const gestureRef = useRef<{
+    activePointers: Map<number, { x: number; y: number }>;
+    dragStartScreen: { x: number; y: number } | null;
+    dragMoved: boolean;
+    lastPinchDist: number | null;
+  }>({
+    activePointers: new Map(),
+    dragStartScreen: null,
+    dragMoved: false,
+    lastPinchDist: null,
+  });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let rafId = 0;
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const render = () => {
+      resize();
+      const s = stateRef.current;
+      const isDark = s.theme === 'dark';
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const width = canvas.width / dpr;
+      const height = canvas.height / dpr;
+
+      const sc = smoothCarRef.current;
+      const distJump = Math.hypot(s.frame.x - sc.x, s.frame.z - sc.z);
+      if (distJump > 350) {
+        sc.x = s.frame.x;
+        sc.z = s.frame.z;
+        sc.headingDeg = s.frame.headingDeg;
+      } else {
+        sc.x += (s.frame.x - sc.x) * 0.28;
+        sc.z += (s.frame.z - sc.z) * 0.28;
+        sc.headingDeg = lerpAngleDeg(sc.headingDeg, s.frame.headingDeg, 0.28);
+      }
+
+      const cam = camRef.current;
+      if (s.followCar) {
+        flyTargetRef.current = null;
+        cam.x += (sc.x - cam.x) * 0.22;
+        cam.z += (sc.z - cam.z) * 0.22;
+      } else if (flyTargetRef.current) {
+        const ft = flyTargetRef.current;
+        cam.x += (ft.x - cam.x) * 0.2;
+        cam.z += (ft.z - cam.z) * 0.2;
+        cam.zoom += (ft.zoom - cam.zoom) * 0.2;
+        if (
+          Math.hypot(ft.x - cam.x, ft.z - cam.z) < 0.8 &&
+          Math.abs(ft.zoom - cam.zoom) < 0.002
+        ) {
+          cam.x = ft.x;
+          cam.z = ft.z;
+          cam.zoom = ft.zoom;
+          flyTargetRef.current = null;
+        }
+      }
+      const targetRot = s.followCar && s.headingUp ? (-sc.headingDeg * Math.PI) / 180 : 0;
+      let rotDiff = targetRot - cam.rotationRad;
+      while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
+      while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+      cam.rotationRad += rotDiff * 0.18;
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const centerYOffset = s.followCar && s.headingUp ? height * 0.56 : height * 0.5;
+      const invZ = 1 / cam.zoom;
+
+      const viewHalfDiag = Math.hypot(width, height) * 0.65 * invZ + 180;
+      const viewMinX = cam.x - viewHalfDiag;
+      const viewMaxX = cam.x + viewHalfDiag;
+      const viewMinZ = cam.z - viewHalfDiag;
+      const viewMaxZ = cam.z + viewHalfDiag;
+
+      const cosR = Math.cos(cam.rotationRad);
+      const sinR = Math.sin(cam.rotationRad);
+      const worldToScreen = (wx: number, wz: number) => {
+        const dx = (wx - cam.x) * cam.zoom;
+        const dz = (wz - cam.z) * cam.zoom;
+        return {
+          sx: width / 2 + dx * cosR - dz * sinR,
+          sy: centerYOffset + dx * sinR + dz * cosR,
+        };
+      };
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // 1. Ocean Backdrop
+      ctx.fillStyle = isDark ? '#0F2138' : '#9CC7F7';
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.save();
+      ctx.translate(width / 2, centerYOffset);
+      ctx.rotate(cam.rotationRad);
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-cam.x, -cam.z);
+
+      // 2. Mainland Polygon (with fixed NW boundary)
+      ctx.fillStyle = isDark ? '#1E232B' : '#F4F5F6';
+      ctx.fill(MAINLAND_PATH);
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = isDark ? '#1A3556' : '#7AB0EE';
+      ctx.stroke(MAINLAND_PATH);
+
+      // 3. Elevation Relief, Parks, Urban Footprints & Landmarks (clipped to mainland)
+      ctx.save();
+      ctx.clip(MAINLAND_PATH);
+
+      const contourFills = isDark
+        ? ['#222731', '#262C37', '#2B323F', '#303847']
+        : ['#ECEEF1', '#E4E7EC', '#DCE1E7', '#D2D8E0'];
+      for (let ci = 0; ci < MOUNTAIN_CONTOUR_PATHS.length; ci++) {
+        ctx.fillStyle = contourFills[ci] ?? contourFills[contourFills.length - 1];
+        ctx.fill(MOUNTAIN_CONTOUR_PATHS[ci].path);
+      }
+
+      ctx.fillStyle = isDark ? '#1D362E' : '#BEE6C4';
+      ctx.fill(GREEN_ZONES_PATH);
+
+      if (URBAN_BLOCKS.length > 0 && cam.zoom >= 0.13) {
+        ctx.fillStyle = isDark ? '#262C36' : '#E5E8EC';
+        ctx.fill(URBAN_BLOCKS_PATH);
+      }
+
+      // Lone Peaks Quarry stepped pit polygons from WORLDCOL.BIN (-2192, 722)
+      for (let qi = 0; qi < QUARRY_PATHS.length; qi++) {
+        ctx.fillStyle =
+          qi === 0
+            ? isDark
+              ? '#2C2720'
+              : '#EAE3D5'
+            : isDark
+              ? '#221D18'
+              : '#DDD3BE';
+        ctx.fill(QUARRY_PATHS[qi]);
+      }
+
+      // Lone Peaks Stock Car Track dirt oval (-1100, -1435)
+      ctx.save();
+      ctx.translate(-1100, -1435);
+      ctx.rotate(0.08);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 118, 175, 0, 0, Math.PI * 2);
+      ctx.fillStyle = isDark ? '#2B251D' : '#EAE1D0';
+      ctx.fill();
+      ctx.lineWidth = 18;
+      ctx.strokeStyle = isDark ? '#3A3227' : '#DDD1BC';
+      ctx.stroke();
+      ctx.restore();
+
+      // The Airfield dirt clearing (-2820, -20)
+      ctx.save();
+      ctx.translate(-2820, -20);
+      ctx.rotate(-0.18);
+      ctx.beginPath();
+      ctx.roundRect(-125, -44, 250, 88, 22);
+      ctx.fillStyle = isDark ? '#2C261F' : '#EAE1D0';
+      ctx.fill();
+      ctx.restore();
+
+      // South Mountain Dirt Loop (-2481, 1889)
+      ctx.save();
+      ctx.translate(-2481, 1889);
+      ctx.rotate(-0.15);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 185, 115, 0, 0, Math.PI * 2);
+      ctx.lineWidth = 16;
+      ctx.strokeStyle = isDark ? '#3A3227' : '#DDD1BC';
+      ctx.stroke();
+      ctx.restore();
+
+      // Sunset Valley Stadium (-2672, -1158) & Baseball Field (-2785, -1360)
+      ctx.save();
+      ctx.translate(-2672, -1158);
+      ctx.rotate(-0.18);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 148, 118, 0, 0, Math.PI * 2);
+      ctx.fillStyle = isDark ? '#1E4333' : '#9DD6AD';
+      ctx.fill();
+      ctx.lineWidth = 14;
+      ctx.strokeStyle = isDark ? '#3A4554' : '#D2D6DC';
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(-2785, -1360);
+      ctx.rotate(-0.35);
+      ctx.beginPath();
+      ctx.moveTo(0, 48);
+      ctx.arc(0, 48, 92, -Math.PI * 0.78, -Math.PI * 0.22);
+      ctx.closePath();
+      ctx.fillStyle = isDark ? '#1E4333' : '#9DD6AD';
+      ctx.fill();
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = isDark ? '#3A4554' : '#D2D6DC';
+      ctx.stroke();
+      ctx.restore();
+
+      // Monument Park Plaza (2600, -350)
+      ctx.save();
+      ctx.translate(2600, -350);
+      ctx.fillStyle = isDark ? '#1E4333' : '#A9DCB6';
+      ctx.beginPath();
+      ctx.roundRect(-130, -115, 260, 230, 18);
+      ctx.fill();
+      ctx.restore();
+
+      // Wildcats Baseball Stadium (3033, 87)
+      ctx.beginPath();
+      ctx.ellipse(3033, 87, 120, 102, 0, 0, Math.PI * 2);
+      ctx.fillStyle = isDark ? '#1E4333' : '#9DD6AD';
+      ctx.fill();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = isDark ? '#3A4554' : '#D2D6DC';
+      ctx.stroke();
+
+      ctx.restore();
+
+      // Harbor Town Cargo Ships, Naval Aircraft Carriers & Oil Storage Tanks
+      ctx.save();
+      ctx.fillStyle = isDark ? '#343D4B' : '#BCC3CE';
+      ctx.strokeStyle = isDark ? '#4B5563' : '#8A93A2';
+      ctx.lineWidth = 3.5;
+
+      // 2 Cargo Ships & Drydock Jetty + 2 Aircraft Carriers
+      for (const [cx, cz, len, wid, ang, isShipHull] of [
+        [-525, 1455, 175, 38, 1.24, true],
+        [-145, 1265, 200, 48, 0.78, true],
+        [45, 1500, 195, 32, 0.14, false],
+        [-48, 1525, 295, 62, 1.36, false],
+        [255, 1475, 280, 62, 0.88, false],
+      ] as const) {
+        ctx.save();
+        ctx.translate(cx, cz);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        if (isShipHull) {
+          ctx.roundRect(-len / 2, -wid / 2, len, wid, wid * 0.42);
+        } else {
+          ctx.roundRect(-len / 2, -wid / 2, len, wid, 6);
+        }
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 5 Harbor Fuel Tanks along waterfront peninsula
+      ctx.fillStyle = isDark ? '#3B4554' : '#DCE1E8';
+      ctx.strokeStyle = isDark ? '#566275' : '#949EAA';
+      ctx.lineWidth = 2.5;
+      for (const [tx, tz] of [
+        [555, 1447],
+        [613, 1404],
+        [652, 1381],
+        [690, 1362],
+        [727, 1337],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(tx, tz, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 4. Verified Lakes, Dam Basin, River Channels & Silver Lake Islands
+      ctx.fillStyle = isDark ? '#0F2138' : '#9CC7F7';
+      ctx.fill(WATER_PATH);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = isDark ? '#1A3556' : '#7AB0EE';
+      ctx.stroke(WATER_PATH);
+
+      ctx.fillStyle = isDark ? '#1D362E' : '#BEE6C4';
+      ctx.fill(WATER_ISLANDS_PATH);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = isDark ? '#1A3556' : '#7AB0EE';
+      ctx.stroke(WATER_ISLANDS_PATH);
+
+      // Silver Lake Dam structure (-1420, 595)
+      ctx.save();
+      ctx.translate(-1420, 595);
+      ctx.rotate(-0.18);
+      ctx.fillStyle = isDark ? '#374151' : '#D5D9E0';
+      ctx.fillRect(-210, -14, 420, 28);
+      ctx.restore();
+
+      // Railway corridor
+      if (cam.zoom >= 0.14) {
+        ctx.save();
+        ctx.lineCap = 'butt';
+        ctx.strokeStyle = isDark ? '#3B4252' : '#B4BAC4';
+        ctx.lineWidth = 6;
+        ctx.stroke(RAIL_PATH);
+        ctx.setLineDash([20, 20]);
+        ctx.strokeStyle = isDark ? '#1E232B' : '#FFFFFF';
+        ctx.lineWidth = 3;
+        ctx.stroke(RAIL_PATH);
+        ctx.restore();
+      }
+
+      // 5. Underground Tunnels (AI.DAT 0x80000000) rendered below surface roads
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.fillStyle = isDark ? '#1B212A' : '#E2E6EB';
+      ctx.fill(TUNNEL_FILL_PATH);
+      ctx.setLineDash([14, 10]);
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = isDark ? '#495464' : '#9AA0A6';
+      ctx.stroke(TUNNEL_CURB_PATH);
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 6. 7,525 Exact Variable-Width AI.DAT Road Polygons (Elevation Layers 0 -> 3)
+      const palette = isDark
+        ? {
+            street: { fill: '#313946', curb: '#14181E' },
+            arterial: { fill: '#3F4A5B', curb: '#11151B' },
+            highway: { fill: '#B68438', curb: '#624319' },
+            shortcut: { fill: '#28303B', curb: '#181D24' },
+            car_park: { fill: '#2E3A4D', curb: '#17202E' },
+            offroad: { fill: '#3A3227', curb: '#262018' },
+          }
+        : {
+            street: { fill: '#FFFFFF', curb: '#C8CFD8' },
+            arterial: { fill: '#FFFFFF', curb: '#B4BCC6' },
+            highway: { fill: '#FCE088', curb: '#E39C27' },
+            shortcut: { fill: '#EBECEF', curb: '#B8BEC6' },
+            car_park: { fill: '#E8EEF7', curb: '#9CB3D4' },
+            offroad: { fill: '#E7DEC8', curb: '#C7BA9D' },
+          };
+
+      const minCasingPx = cam.zoom >= 0.12 ? Math.max(2.6, 1.8 * invZ) : Math.max(1.5, 1.1 * invZ);
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      for (let layer = 0; layer < ROAD_LAYERS.length; layer++) {
+        const bucket = ROAD_LAYERS[layer];
+        for (const cls of DRAW_ORDER) {
+          if (cls === 'shortcut' && (!s.layers.shortcuts || cam.zoom < 0.13)) continue;
+          if (cls === 'street' && cam.zoom < 0.08) continue;
+
+          const fillPath = bucket.fill[cls];
+          const curbPath = bucket.curb[cls];
+          const colors = palette[cls];
+
+          // Pass A: Exterior curb casing + subtle overpass shadow on layers > 0
+          if (layer > 0) {
+            ctx.strokeStyle = isDark ? 'rgba(0,0,0,0.48)' : 'rgba(15,23,42,0.16)';
+            ctx.lineWidth = minCasingPx * 2.2;
+            ctx.stroke(curbPath);
+          }
+
+          ctx.strokeStyle = colors.curb;
+          ctx.lineWidth = cls === 'highway' ? minCasingPx * 1.45 : minCasingPx;
+          ctx.stroke(curbPath);
+
+          // Pass B: Exact polygon fill + thin matching edge stroke to eliminate subpixel AA hairlines
+          ctx.fillStyle = colors.fill;
+          ctx.fill(fillPath);
+          ctx.strokeStyle = colors.fill;
+          ctx.lineWidth = 0.7;
+          ctx.stroke(fillPath);
+        }
+      }
+      ctx.restore();
+
+      // 7. B5TRAFFIC.BNDL Lane Dividers & Split Carriageway Centerlines
+      if (s.layers.trafficLanes && cam.zoom >= 0.24) {
+        ctx.save();
+        ctx.lineCap = 'butt';
+        ctx.setLineDash([7, 9]);
+        ctx.lineWidth = Math.max(0.8, 0.85 * invZ);
+        ctx.strokeStyle = isDark ? 'rgba(203, 213, 225, 0.28)' : 'rgba(100, 116, 139, 0.34)';
+        ctx.stroke(TRAFFIC_STD_PATH);
+
+        ctx.setLineDash([10, 10]);
+        ctx.lineWidth = Math.max(1.0, 1.15 * invZ);
+        ctx.strokeStyle = isDark ? 'rgba(253, 224, 71, 0.42)' : 'rgba(180, 83, 9, 0.38)';
+        ctx.stroke(TRAFFIC_WIDE_PATH);
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // 8. TRIGGERS.DAT Collectibles Layer (400 Smash Gates + 120 Billboards)
+      if (s.layers.collectibles && cam.zoom >= 0.11) {
+        const sr = Math.max(3.2, 4.2 * invZ);
+        // 400 Smash Gates (amber diamonds)
+        ctx.fillStyle = isDark ? '#FBBF24' : '#F59E0B';
+        ctx.strokeStyle = isDark ? '#111827' : '#FFFFFF';
+        ctx.lineWidth = 1.1 * invZ;
+        ctx.beginPath();
+        for (let i = 0; i < SMASH_GATE_COORDS.length; i += 3) {
+          const sx = SMASH_GATE_COORDS[i];
+          const sz = SMASH_GATE_COORDS[i + 2];
+          if (sx < viewMinX || sx > viewMaxX || sz < viewMinZ || sz > viewMaxZ) continue;
+          ctx.moveTo(sx, sz - sr);
+          ctx.lineTo(sx + sr, sz);
+          ctx.lineTo(sx, sz + sr);
+          ctx.lineTo(sx - sr, sz);
+          ctx.closePath();
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        // 120 Billboards (crimson squares)
+        const br = sr * 0.9;
+        ctx.fillStyle = isDark ? '#F87171' : '#DC2626';
+        ctx.beginPath();
+        for (let i = 0; i < BILLBOARD_COORDS.length; i += 3) {
+          const bx = BILLBOARD_COORDS[i];
+          const bz = BILLBOARD_COORDS[i + 2];
+          if (bx < viewMinX || bx > viewMaxX || bz < viewMinZ || bz > viewMaxZ) continue;
+          ctx.rect(bx - br, bz - br, br * 2, br * 2);
+        }
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // 9. Highway Shields, Overlap-Culled Street Names & District Labels
+      const placedLabels: ScreenRect[] = [];
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (const sh of HIGHWAY_SHIELDS) {
+        if (sh.x < viewMinX || sh.x > viewMaxX || sh.z < viewMinZ || sh.z > viewMaxZ) continue;
+        ctx.save();
+        ctx.translate(sh.x, sh.z);
+        ctx.rotate(-cam.rotationRad);
+        const sw = 36 * invZ;
+        const shH = 17 * invZ;
+        ctx.beginPath();
+        ctx.roundRect(-sw / 2, -shH / 2, sw, shH, 2.5 * invZ);
+        ctx.fillStyle = isDark ? '#28303D' : '#FFFFFF';
+        ctx.fill();
+        ctx.lineWidth = 1.4 * invZ;
+        ctx.strokeStyle = isDark ? '#D99B43' : '#E37400';
+        ctx.stroke();
+        ctx.font = `700 ${9.5 * invZ}px "Plus Jakarta Sans", sans-serif`;
+        ctx.fillStyle = isDark ? '#FCD34D' : '#B06000';
+        ctx.fillText(sh.label, 0, 0.5 * invZ);
+        ctx.restore();
+      }
+
+      if (s.layers.streetLabels && cam.zoom >= 0.19) {
+        const fontSize = 11 * invZ;
+        ctx.font = `500 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
+        for (const anchor of ROAD_LABEL_ANCHORS) {
+          if (!anchor.art && cam.zoom < 0.27) continue;
+          if (
+            anchor.x < viewMinX ||
+            anchor.x > viewMaxX ||
+            anchor.z < viewMinZ ||
+            anchor.z > viewMaxZ
+          ) {
+            continue;
+          }
+          const { sx, sy } = worldToScreen(anchor.x, anchor.z);
+          const halfW = anchor.name.length * 3.4 + 10;
+          const rect: ScreenRect = { x1: sx - halfW, y1: sy - 9, x2: sx + halfW, y2: sy + 9 };
+          if (overlapsAny(placedLabels, rect)) continue;
+          placedLabels.push(rect);
+
+          ctx.save();
+          ctx.translate(anchor.x, anchor.z);
+          ctx.rotate(-cam.rotationRad);
+          ctx.lineWidth = 3 * invZ;
+          ctx.strokeStyle = isDark ? 'rgba(30,35,43,0.94)' : 'rgba(244,245,246,0.95)';
+          ctx.strokeText(anchor.name, 0, 0);
+          ctx.fillStyle = isDark ? '#D5DAE0' : '#3C4043';
+          ctx.fillText(anchor.name, 0, 0);
+          ctx.restore();
+        }
+      }
+
+      if (cam.zoom < 0.36) {
+        const dFontSize = 12 * invZ;
+        ctx.font = `700 ${dFontSize}px "Plus Jakarta Sans", sans-serif`;
+        for (const d of DISTRICTS) {
+          if (
+            d.labelX < viewMinX ||
+            d.labelX > viewMaxX ||
+            d.labelZ < viewMinZ ||
+            d.labelZ > viewMaxZ
+          ) {
+            continue;
+          }
+          ctx.save();
+          ctx.translate(d.labelX, d.labelZ);
+          ctx.rotate(-cam.rotationRad);
+          ctx.lineWidth = 3 * invZ;
+          ctx.strokeStyle = isDark ? 'rgba(30,35,43,0.92)' : 'rgba(244,245,246,0.95)';
+          ctx.strokeText(d.name.toUpperCase(), 0, 0);
+          ctx.fillStyle = isDark ? '#9AA0A6' : '#5F6368';
+          ctx.fillText(d.name.toUpperCase(), 0, 0);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+
+      // 10. Verified POIs Layer (73 Locations)
+      if (s.layers.pois) {
+        const isFarOverview = cam.zoom < 0.14;
+        const baseR = (isFarOverview ? 6.0 : 8.0) * invZ;
+        for (const poi of PARADISE_POIS) {
+          if (poi.x < viewMinX || poi.x > viewMaxX || poi.z < viewMinZ || poi.z > viewMaxZ) continue;
+          const meta = POI_CATEGORY_META[poi.type];
+          const color = isDark ? meta.colorDark : meta.colorLight;
+
+          ctx.save();
+          ctx.translate(poi.x, poi.z);
+          ctx.rotate(-cam.rotationRad);
+
+          ctx.beginPath();
+          if (poi.type === 'car_park') {
+            const w = baseR * 1.48;
+            ctx.roundRect(-w / 2, -w / 2, w, w, baseR * 0.25);
+          } else if (poi.type === 'junkyard') {
+            for (let k = 0; k < 6; k++) {
+              const ang = (Math.PI / 3) * k - Math.PI / 6;
+              const px = Math.cos(ang) * baseR;
+              const py = Math.sin(ang) * baseR;
+              if (k === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+          } else {
+            ctx.arc(0, 0, baseR, 0, Math.PI * 2);
+          }
+
+          ctx.fillStyle = color;
+          ctx.fill();
+          ctx.lineWidth = 1.5 * invZ;
+          ctx.strokeStyle = isDark ? '#16181C' : '#FFFFFF';
+          ctx.stroke();
+
+          const glyph =
+            poi.type === 'gas_station'
+              ? 'G'
+              : poi.type === 'repair_shop'
+                ? 'R'
+                : poi.type === 'paint_shop'
+                  ? 'P'
+                  : poi.type === 'junkyard'
+                    ? 'J'
+                    : poi.type === 'car_park'
+                      ? 'P'
+                      : poi.isRaceFinish
+                        ? '⚑'
+                        : '★';
+          ctx.fillStyle = isDark ? '#16181C' : '#FFFFFF';
+          ctx.font = `700 ${baseR * 1.0}px "Plus Jakarta Sans", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(glyph, 0, 0.5 * invZ);
+
+          const wantsLabel =
+            (poi.type === 'landmark' && (poi.isRaceFinish || cam.zoom >= 0.16)) ||
+            (poi.type !== 'landmark' && cam.zoom >= 0.34);
+
+          if (wantsLabel) {
+            const { sx, sy } = worldToScreen(poi.x, poi.z);
+            const halfW = poi.name.length * 3.2 + 8;
+            const labelY = sy + baseR * cam.zoom + 10;
+            const rect: ScreenRect = {
+              x1: sx - halfW,
+              y1: labelY - 8,
+              x2: sx + halfW,
+              y2: labelY + 8,
+            };
+            if (!overlapsAny(placedLabels, rect)) {
+              placedLabels.push(rect);
+              ctx.font = `600 ${10.5 * invZ}px "Plus Jakarta Sans", sans-serif`;
+              ctx.lineWidth = 3 * invZ;
+              ctx.strokeStyle = isDark ? 'rgba(30,35,43,0.95)' : 'rgba(244,245,246,0.95)';
+              ctx.strokeText(poi.name, 0, baseR + 10 * invZ);
+              ctx.fillStyle = isDark ? '#ECEFF4' : '#181A1F';
+              ctx.fillText(poi.name, 0, baseR + 10 * invZ);
+            }
+          }
+
+          ctx.restore();
+        }
+      }
+
+      // 11. Selected Inspection Pin
+      if (s.selectedPin) {
+        ctx.save();
+        ctx.translate(s.selectedPin.x, s.selectedPin.z);
+        ctx.rotate(-cam.rotationRad);
+        const pr = 11 * invZ;
+        ctx.beginPath();
+        ctx.arc(0, -pr * 1.2, pr * 0.72, Math.PI * 0.85, Math.PI * 2.15);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = '#EA4335';
+        ctx.fill();
+        ctx.lineWidth = 2 * invZ;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -pr * 1.2, pr * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 12. Real-Time GPS Marker (Theme-Synchronized Puck & Chevron)
+      const primaryFill = isDark ? '#8AB4F8' : '#1A73E8';
+      const foldFill = isDark ? '#5A8FE8' : '#1557B0';
+      const haloFill = isDark ? 'rgba(22, 24, 28, 0.94)' : 'rgba(255, 255, 255, 0.96)';
+      const haloStroke = isDark ? 'rgba(138, 180, 248, 0.42)' : 'rgba(26, 115, 232, 0.26)';
+      const chevronBorder = isDark ? '#16181C' : '#FFFFFF';
+      const cr = 12 * invZ;
+
+      ctx.save();
+      ctx.translate(sc.x, sc.z);
+
+      // Subtle pulse ring when live telemetry stream is active
+      const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (s.frame.inGame && !prefersReducedMotion) {
+        const pulsePhase = ((performance.now() % 1800) / 1800);
+        const pulseR = cr * (1.45 + pulsePhase * 1.15);
+        ctx.beginPath();
+        ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+        ctx.strokeStyle = isDark
+          ? `rgba(138, 180, 248, ${(1 - pulsePhase) * 0.42})`
+          : `rgba(26, 115, 232, ${(1 - pulsePhase) * 0.34})`;
+        ctx.lineWidth = 1.6 * invZ;
+        ctx.stroke();
+      }
+
+      // Crisp surface-matched navigation puck halo
+      ctx.save();
+      ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(15, 23, 42, 0.18)';
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, cr * 1.48, 0, Math.PI * 2);
+      ctx.fillStyle = haloFill;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, cr * 1.48, 0, Math.PI * 2);
+      ctx.lineWidth = 1.4 * invZ;
+      ctx.strokeStyle = haloStroke;
+      ctx.stroke();
+
+      // Rotated navigation chevron
+      ctx.rotate((sc.headingDeg * Math.PI) / 180);
+
+      ctx.beginPath();
+      ctx.moveTo(0, -cr * 1.02);
+      ctx.lineTo(cr * 0.78, cr * 0.78);
+      ctx.lineTo(0, cr * 0.36);
+      ctx.lineTo(-cr * 0.78, cr * 0.78);
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2.0 * invZ;
+      ctx.strokeStyle = chevronBorder;
+      ctx.stroke();
+      ctx.fillStyle = primaryFill;
+      ctx.fill();
+
+      // Right-half dimension facet matched cleanly to theme
+      ctx.beginPath();
+      ctx.moveTo(0, -cr * 1.02);
+      ctx.lineTo(cr * 0.78, cr * 0.78);
+      ctx.lineTo(0, cr * 0.36);
+      ctx.closePath();
+      ctx.fillStyle = foldFill;
+      ctx.fill();
+
+      ctx.restore();
+      ctx.restore();
+
+      // 13. Compass Bezel (bottom-right clear of inspector on mobile, top-right beside controls on desktop)
+      const isHeadingMode = s.followCar && s.headingUp;
+      const { x: compassX, y: compassY } = getCompassPosition(width, height, Boolean(s.selectedPin));
+      const compassR = 21;
+
+      ctx.save();
+      ctx.translate(compassX, compassY);
+      ctx.globalAlpha = isHeadingMode ? 0.92 : 0.72;
+
+      ctx.save();
+      ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(15, 23, 42, 0.14)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, compassR, 0, Math.PI * 2);
+      ctx.fillStyle = isDark ? 'rgba(22, 24, 29, 0.78)' : 'rgba(255, 255, 255, 0.84)';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, compassR, 0, Math.PI * 2);
+      ctx.lineWidth = isHeadingMode ? 1.35 : 1;
+      ctx.strokeStyle = isHeadingMode
+        ? isDark
+          ? 'rgba(138, 180, 248, 0.65)'
+          : 'rgba(26, 115, 232, 0.5)'
+        : isDark
+          ? 'rgba(60, 68, 82, 0.75)'
+          : 'rgba(218, 220, 224, 0.88)';
+      ctx.stroke();
+
+      ctx.rotate(cam.rotationRad);
+
+      for (let t = 0; t < 8; t++) {
+        const ang = (Math.PI / 4) * t;
+        const isCardinal = t % 2 === 0;
+        const rOuter = compassR - 2.5;
+        const rInner = isCardinal ? compassR - 5.2 : compassR - 4;
+        ctx.beginPath();
+        ctx.moveTo(Math.sin(ang) * rInner, -Math.cos(ang) * rInner);
+        ctx.lineTo(Math.sin(ang) * rOuter, -Math.cos(ang) * rOuter);
+        ctx.lineWidth = isCardinal ? 1.2 : 0.85;
+        ctx.strokeStyle = isDark ? 'rgba(154, 160, 166, 0.48)' : 'rgba(95, 99, 104, 0.42)';
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(0, -10.5);
+      ctx.lineTo(3.4, 0);
+      ctx.lineTo(0, -1.3);
+      ctx.lineTo(-3.4, 0);
+      ctx.closePath();
+      ctx.fillStyle = isDark ? '#F28B82' : '#EA4335';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(0, 10.5);
+      ctx.lineTo(3.4, 0);
+      ctx.lineTo(0, 1.3);
+      ctx.lineTo(-3.4, 0);
+      ctx.closePath();
+      ctx.fillStyle = isDark ? 'rgba(154, 160, 166, 0.52)' : 'rgba(95, 99, 104, 0.45)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = isDark ? '#ECEFF4' : '#FFFFFF';
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(0, -14.8);
+      ctx.rotate(-cam.rotationRad);
+      ctx.font = '700 8px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isDark ? '#F28B82' : '#D93025';
+      ctx.fillText('N', 0, 0.4);
+      ctx.restore();
+
+      ctx.restore();
+      ctx.restore();
+
+      rafId = window.requestAnimationFrame(render);
+    };
+
+    rafId = window.requestAnimationFrame(render);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  const screenToWorld = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return { x: 0, z: 0 };
+    const rect = canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const s = stateRef.current;
+    const cam = camRef.current;
+    const centerYOffset = s.followCar && s.headingUp ? rect.height * 0.56 : rect.height * 0.5;
+
+    const dx = sx - rect.width / 2;
+    const dy = sy - centerYOffset;
+    const cos = Math.cos(-cam.rotationRad);
+    const sin = Math.sin(-cam.rotationRad);
+    const rx = dx * cos - dy * sin;
+    const ry = dx * sin + dy * cos;
+
+    return {
+      x: cam.x + rx / cam.zoom,
+      z: cam.z + ry / cam.zoom,
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
+    const g = gestureRef.current;
+    g.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (g.activePointers.size === 1) {
+      g.dragStartScreen = { x: e.clientX, y: e.clientY };
+      g.dragMoved = false;
+      g.lastPinchDist = null;
+    } else if (g.activePointers.size === 2) {
+      const pts = Array.from(g.activePointers.values());
+      g.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const g = gestureRef.current;
+    const prev = g.activePointers.get(e.pointerId);
+    if (!prev) return;
+    g.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (g.activePointers.size === 2) {
+      flyTargetRef.current = null;
+      const pts = Array.from(g.activePointers.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (g.lastPinchDist && g.lastPinchDist > 0) {
+        const scale = dist / g.lastPinchDist;
+        camRef.current.zoom = Math.max(0.05, Math.min(2.8, camRef.current.zoom * scale));
+      }
+      g.lastPinchDist = dist;
+      g.dragMoved = true;
+      return;
+    }
+
+    if (g.activePointers.size === 1 && g.dragStartScreen) {
+      const totalMoved = Math.hypot(
+        e.clientX - g.dragStartScreen.x,
+        e.clientY - g.dragStartScreen.y
+      );
+      if (totalMoved > 6) {
+        flyTargetRef.current = null;
+        g.dragMoved = true;
+        if (stateRef.current.followCar) onBreakFollow();
+
+        const dx = e.clientX - prev.x;
+        const dy = e.clientY - prev.y;
+        const cam = camRef.current;
+        const cos = Math.cos(-cam.rotationRad);
+        const sin = Math.sin(-cam.rotationRad);
+        const wx = (dx * cos - dy * sin) / cam.zoom;
+        const wz = (dx * sin + dy * cos) / cam.zoom;
+        cam.x -= wx;
+        cam.z -= wz;
+      }
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const g = gestureRef.current;
+    const wasMoved = g.dragMoved;
+    const wasSingle = g.activePointers.size === 1;
+    g.activePointers.delete(e.pointerId);
+    if (g.activePointers.size < 2) g.lastPinchDist = null;
+
+    if (wasSingle && !wasMoved) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const { x: compassX, y: compassY } = getCompassPosition(
+        rect.width,
+        rect.height,
+        Boolean(stateRef.current.selectedPin)
+      );
+      if (Math.hypot(sx - compassX, sy - compassY) <= 26) {
+        stateRef.current.onToggleHeadingUp();
+        return;
+      }
+
+      const world = screenToWorld(e.clientX, e.clientY);
+      const s = stateRef.current;
+
+      if (s.layers.pois) {
+        const hitRadiusM = 20 / camRef.current.zoom;
+        let closestPoi: MapPOI | null = null;
+        let closestDist = hitRadiusM;
+        for (const poi of PARADISE_POIS) {
+          const d = Math.hypot(poi.x - world.x, poi.z - world.z);
+          if (d < closestDist) {
+            closestDist = d;
+            closestPoi = poi;
+          }
+        }
+        if (closestPoi) {
+          const lookup = lookupRoadAt(closestPoi.x, closestPoi.z);
+          onSelectPoint(closestPoi.x, closestPoi.z, lookup, closestPoi);
+          return;
+        }
+      }
+
+      const lookup = lookupRoadAt(world.x, world.z);
+      onSelectPoint(world.x, world.z, lookup);
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    const factor = e.deltaY < 0 ? 1.16 : 0.86;
+    camRef.current.zoom = Math.max(0.05, Math.min(2.8, camRef.current.zoom * factor));
+  };
+
+  return (
+    <canvas
+      ref={canvasRef}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onWheel={handleWheel}
+      className="block w-full h-full touch-none cursor-grab active:cursor-grabbing"
+      aria-label="Interactive Paradise City Vector Map"
+    />
+  );
+};

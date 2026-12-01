@@ -1,0 +1,62 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    --md-surface: #ffffff;
+    --md-surface-variant: #f4f5f7;
+    --md-surface-container: #eaedf1;
+    --md-on-surface: #181a1f;
+    --md-on-surface-variant: #5a606b;
+    --md-outline: #dadfe6;
+    --md-primary: #1a73e8;
+    --md-primary-container: #e8f0fe;
+    --md-on-primary-container: #174ea6;
+  }
+
+  .dark {
+    --md-surface: #16181c;
+    --md-surface-variant: #1f2228;
+    --md-surface-container: #282c34;
+    --md-on-surface: #eceff4;
+    --md-on-surface-variant: #9aa1ad;
+    --md-outline: #2e333c;
+    --md-primary: #8ab4f8;
+    --md-primary-container: #1e3a5f;
+    --md-on-primary-container: #d2e3fc;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background-color: var(--md-surface);
+    color: var(--md-on-surface);
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}

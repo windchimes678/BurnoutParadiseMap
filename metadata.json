@@ -1,0 +1,6 @@
+{
+  "name": "Paradise GPS",
+  "description": "Material 3 companion GPS, A* route navigator, and collectibles tracker for Burnout Paradise: The Ultimate Box over local Wi-Fi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

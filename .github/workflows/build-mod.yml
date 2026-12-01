@@ -1,0 +1,50 @@
+name: Build Telemetry Mod & Web Bundle
+
+on:
+  push:
+    paths:
+      - 'mod/**'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'vite.config.ts'
+      - '.github/workflows/build-mod.yml'
+  workflow_dispatch:
+
+jobs:
+  build-mod:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install 32-bit MinGW-w64 toolchain
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-i686
+
+      - name: Compile 32-bit dinput8.dll
+        run: |
+          make -C mod CXX=i686-w64-mingw32-g++-win32
+          i686-w64-mingw32-objdump -p mod/dinput8.dll | grep -E "DLL Name:|DirectInput8Create|GetdfDIJoystick"
+
+      - name: Build Paradise GPS web app
+        run: |
+          npm install
+          npm run build
+
+      - name: Stage release bundle
+        run: |
+          mkdir -p mod-dist/paradise_gps_web
+          cp mod/dinput8.dll mod/paradise_gps.ini README.md mod-dist/
+          cp -r dist/. mod-dist/paradise_gps_web/
+
+      - name: Upload dinput8-mod artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dinput8-mod
+          path: mod-dist/
