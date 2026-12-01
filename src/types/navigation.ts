@@ -72,3 +72,52 @@ export interface RoadLookupResult {
   isTunnel: boolean;
   distanceM: number;
 }
+
+export interface RouteDestination {
+  x: number;
+  y?: number;
+  z: number;
+  name: string;
+  subtitle: string;
+  poi?: MapPOI;
+}
+
+export type RouteManeuverType =
+  | 'straight'
+  | 'slight_left'
+  | 'left'
+  | 'sharp_left'
+  | 'slight_right'
+  | 'right'
+  | 'sharp_right'
+  | 'uturn'
+  | 'arrive';
+
+export interface RouteStep {
+  type: RouteManeuverType;
+  instruction: string;
+  streetName: string;
+  x: number;
+  z: number;
+  distanceFromStartM: number;
+}
+
+export interface ComputedRoute {
+  points: Array<{ x: number; z: number }>;
+  totalDistanceM: number;
+  estimatedSeconds: number;
+  steps: RouteStep[];
+  destination: RouteDestination;
+  snappedStart: { x: number; z: number };
+  snappedEnd: { x: number; z: number };
+}
+
+export interface RouteProgress {
+  remainingDistanceM: number;
+  estimatedSeconds: number;
+  distanceToNextStepM: number;
+  nextStep: RouteStep;
+  distanceToRouteM: number;
+  arrived: boolean;
+}
+

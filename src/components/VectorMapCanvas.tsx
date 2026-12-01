@@ -24,32 +24,40 @@ import {
 } from '../data/paradiseRoadData';
 import { TRAFFIC_LANE_DATA } from '../data/paradiseTrafficLanes';
 import {
+  ComputedRoute,
   DriveTheme,
   MapLayerVisibility,
   MapPOI,
   RoadClass,
   RoadLookupResult,
+  SpeedUnit,
   TelemetryFrame,
 } from '../types/navigation';
 import { lookupRoadAt } from '../utils/mapLookup';
 
 interface VectorMapCanvasProps {
   theme: DriveTheme;
+  unit: SpeedUnit;
   frame: TelemetryFrame;
   layers: MapLayerVisibility;
   selectedPin: { x: number; z: number; label: string } | null;
+  activeRoute: ComputedRoute | null;
+  nextTurnPoint: { x: number; z: number } | null;
   followCar: boolean;
   headingUp: boolean;
   zoomSignal: { delta: number; seq: number };
   overviewSignal: number;
   focusSignal: { x: number; z: number; zoom: number; seq: number };
+  fitBoundsSignal: { minX: number; maxX: number; minZ: number; maxZ: number; seq: number };
+  driveZoomSignal?: { minZoom: number; seq: number };
   onBreakFollow: () => void;
   onToggleHeadingUp: () => void;
   onSelectPoint: (
     x: number,
     z: number,
     lookup: RoadLookupResult,
-    poi?: MapPOI
+    poi?: MapPOI,
+    collectibleLabel?: string
   ) => void;
 }
 
@@ -80,11 +88,11 @@ function buildPolygonPath(pts: Array<[number, number]>): Path2D {
   return path;
 }
 
-function getCompassPosition(width: number, height: number, hasInspector: boolean) {
+function getCompassPosition(width: number) {
   if (width >= 640) {
-    return { x: width - 84, y: 36 };
+    return { x: width - 86, y: 36 };
   }
-  return { x: width - 34, y: height - (hasInspector ? 96 : 36) };
+  return { x: width - 34, y: 132 };
 }
 
 const MAINLAND_PATH = buildPolygonPath(MAINLAND_POLYGON);
@@ -279,14 +287,19 @@ function overlapsAny(rects: ScreenRect[], candidate: ScreenRect): boolean {
 
 export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   theme,
+  unit,
   frame,
   layers,
   selectedPin,
+  activeRoute,
+  nextTurnPoint,
   followCar,
   headingUp,
   zoomSignal,
   overviewSignal,
   focusSignal,
+  fitBoundsSignal,
+  driveZoomSignal,
   onBreakFollow,
   onToggleHeadingUp,
   onSelectPoint,
@@ -295,18 +308,24 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
 
   const stateRef = useRef({
     theme,
+    unit,
     frame,
     layers,
     selectedPin,
+    activeRoute,
+    nextTurnPoint,
     followCar,
     headingUp,
     onToggleHeadingUp,
   });
   stateRef.current = {
     theme,
+    unit,
     frame,
     layers,
     selectedPin,
+    activeRoute,
+    nextTurnPoint,
     followCar,
     headingUp,
     onToggleHeadingUp,
@@ -319,6 +338,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     rotationRad: 0,
   });
   const flyTargetRef = useRef<{ x: number; z: number; zoom: number } | null>(null);
+  const followZoomTargetRef = useRef<number | null>(null);
   const smoothCarRef = useRef({
     x: frame.x,
     z: frame.z,
@@ -328,12 +348,22 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   useEffect(() => {
     if (zoomSignal.seq === 0) return;
     flyTargetRef.current = null;
-    const factor = zoomSignal.delta > 0 ? 1.35 : 0.74;
+    followZoomTargetRef.current = null;
+    const factor = zoomSignal.delta > 0 ? 1.38 : 0.72;
     camRef.current.zoom = Math.max(0.05, Math.min(2.8, camRef.current.zoom * factor));
   }, [zoomSignal]);
 
   useEffect(() => {
+    if (!driveZoomSignal || driveZoomSignal.seq === 0) return;
+    flyTargetRef.current = null;
+    if (camRef.current.zoom < driveZoomSignal.minZoom) {
+      followZoomTargetRef.current = driveZoomSignal.minZoom;
+    }
+  }, [driveZoomSignal]);
+
+  useEffect(() => {
     if (overviewSignal === 0) return;
+    followZoomTargetRef.current = null;
     const canvas = canvasRef.current;
     const w = canvas?.clientWidth || window.innerWidth;
     const h = canvas?.clientHeight || window.innerHeight;
@@ -348,6 +378,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
 
   useEffect(() => {
     if (focusSignal.seq === 0) return;
+    followZoomTargetRef.current = null;
     flyTargetRef.current = {
       x: focusSignal.x,
       z: focusSignal.z,
@@ -355,16 +386,42 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     };
   }, [focusSignal]);
 
+  useEffect(() => {
+    if (fitBoundsSignal.seq === 0) return;
+    followZoomTargetRef.current = null;
+    const canvas = canvasRef.current;
+    const w = canvas?.clientWidth || window.innerWidth;
+    const h = canvas?.clientHeight || window.innerHeight;
+    const spanX = Math.max(260, fitBoundsSignal.maxX - fitBoundsSignal.minX);
+    const spanZ = Math.max(260, fitBoundsSignal.maxZ - fitBoundsSignal.minZ);
+    const padFactor = w < 640 ? 0.56 : 0.66;
+    const fitZoom = Math.max(
+      0.06,
+      Math.min(0.85, Math.min((w * padFactor) / spanX, (h * padFactor) / spanZ))
+    );
+    const mobileCenterShiftZ = w < 640 ? 22 / fitZoom : 0;
+    flyTargetRef.current = {
+      x: (fitBoundsSignal.minX + fitBoundsSignal.maxX) * 0.5,
+      z: (fitBoundsSignal.minZ + fitBoundsSignal.maxZ) * 0.5 + mobileCenterShiftZ,
+      zoom: fitZoom,
+    };
+    camRef.current.rotationRad = 0;
+  }, [fitBoundsSignal]);
+
   const gestureRef = useRef<{
     activePointers: Map<number, { x: number; y: number }>;
     dragStartScreen: { x: number; y: number } | null;
     dragMoved: boolean;
     lastPinchDist: number | null;
+    lastPinchMid: { x: number; y: number } | null;
+    lastTap: { time: number; x: number; y: number } | null;
   }>({
     activePointers: new Map(),
     dragStartScreen: null,
     dragMoved: false,
     lastPinchDist: null,
+    lastPinchMid: null,
+    lastTap: null,
   });
 
   useEffect(() => {
@@ -409,7 +466,15 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         flyTargetRef.current = null;
         cam.x += (sc.x - cam.x) * 0.22;
         cam.z += (sc.z - cam.z) * 0.22;
+        if (followZoomTargetRef.current !== null) {
+          cam.zoom += (followZoomTargetRef.current - cam.zoom) * 0.18;
+          if (Math.abs(followZoomTargetRef.current - cam.zoom) < 0.002) {
+            cam.zoom = followZoomTargetRef.current;
+            followZoomTargetRef.current = null;
+          }
+        }
       } else if (flyTargetRef.current) {
+        followZoomTargetRef.current = null;
         const ft = flyTargetRef.current;
         cam.x += (ft.x - cam.x) * 0.2;
         cam.z += (ft.z - cam.z) * 0.2;
@@ -754,6 +819,83 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         ctx.restore();
       }
 
+      // 7b. Active Fastest GPS Route Ribbon
+      if (s.activeRoute && s.activeRoute.points.length >= 2) {
+        const pts = s.activeRoute.points;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].z);
+        for (let i = 1; i < pts.length; i++) {
+          ctx.lineTo(pts[i].x, pts[i].z);
+        }
+
+        // Outer casing for crisp separation from asphalt & highways
+        ctx.lineWidth = Math.max(7.2, 7.0 * invZ);
+        ctx.strokeStyle = isDark ? '#0B3A75' : '#1557B0';
+        ctx.stroke();
+
+        // Inner glowing GPS route line
+        ctx.lineWidth = Math.max(4.4, 4.2 * invZ);
+        ctx.strokeStyle = isDark ? '#669DF6' : '#1A73E8';
+        ctx.stroke();
+
+        // Directional chevrons along the route
+        const stepEvery = 52 * invZ;
+        let accum = stepEvery * 0.5;
+        ctx.strokeStyle = isDark ? '#E8F0FE' : '#FFFFFF';
+        ctx.lineWidth = Math.max(1.3, 1.45 * invZ);
+        const chevSize = Math.max(2.6, 2.8 * invZ);
+
+        for (let i = 0; i < pts.length - 1; i++) {
+          const ax = pts[i].x;
+          const az = pts[i].z;
+          const bx = pts[i + 1].x;
+          const bz = pts[i + 1].z;
+          const dx = bx - ax;
+          const dz = bz - az;
+          const segLen = Math.hypot(dx, dz);
+          if (segLen < 1) continue;
+          const ux = dx / segLen;
+          const uz = dz / segLen;
+          let pos = accum;
+          while (pos <= segLen) {
+            const cx = ax + ux * pos;
+            const cz = az + uz * pos;
+            if (cx >= viewMinX && cx <= viewMaxX && cz >= viewMinZ && cz <= viewMaxZ) {
+              const ang = Math.atan2(uz, ux);
+              ctx.save();
+              ctx.translate(cx, cz);
+              ctx.rotate(ang);
+              ctx.beginPath();
+              ctx.moveTo(-chevSize * 0.65, -chevSize * 0.75);
+              ctx.lineTo(chevSize * 0.55, 0);
+              ctx.lineTo(-chevSize * 0.65, chevSize * 0.75);
+              ctx.stroke();
+              ctx.restore();
+            }
+            pos += stepEvery;
+          }
+          accum = pos - segLen;
+        }
+
+        // Next upcoming maneuver highlight node
+        if (s.nextTurnPoint) {
+          const nt = s.nextTurnPoint;
+          const ntr = Math.max(5.5, 6.5 * invZ);
+          ctx.beginPath();
+          ctx.arc(nt.x, nt.z, ntr, 0, Math.PI * 2);
+          ctx.fillStyle = '#F59E0B';
+          ctx.fill();
+          ctx.lineWidth = Math.max(2.0, 2.2 * invZ);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       // 8. TRIGGERS.DAT Collectibles Layer (400 Smash Gates + 120 Billboards)
       if (s.layers.collectibles && cam.zoom >= 0.11) {
         const sr = Math.max(3.2, 4.2 * invZ);
@@ -956,8 +1098,16 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         }
       }
 
-      // 11. Selected Inspection Pin
-      if (s.selectedPin) {
+      // 11. Selected Inspection Pin (skip if identical to active destination pin)
+      const sameAsDest =
+        s.selectedPin &&
+        s.activeRoute &&
+        Math.hypot(
+          s.selectedPin.x - s.activeRoute.destination.x,
+          s.selectedPin.z - s.activeRoute.destination.z
+        ) < 4;
+
+      if (s.selectedPin && !sameAsDest) {
         ctx.save();
         ctx.translate(s.selectedPin.x, s.selectedPin.z);
         ctx.rotate(-cam.rotationRad);
@@ -973,6 +1123,41 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(0, -pr * 1.2, pr * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 11b. Active Destination Marker
+      if (s.activeRoute) {
+        const dest = s.activeRoute.destination;
+        ctx.save();
+        ctx.translate(dest.x, dest.z);
+        ctx.rotate(-cam.rotationRad);
+        const pr = 13 * invZ;
+
+        // Ground target ring
+        ctx.beginPath();
+        ctx.arc(0, 0, pr * 0.52, 0, Math.PI * 2);
+        ctx.fillStyle = isDark ? 'rgba(52, 211, 153, 0.24)' : 'rgba(16, 185, 129, 0.24)';
+        ctx.fill();
+        ctx.lineWidth = 1.6 * invZ;
+        ctx.strokeStyle = isDark ? '#34D399' : '#059669';
+        ctx.stroke();
+
+        // Teardrop destination pin
+        ctx.beginPath();
+        ctx.arc(0, -pr * 1.25, pr * 0.76, Math.PI * 0.85, Math.PI * 2.15);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = isDark ? '#10B981' : '#059669';
+        ctx.fill();
+        ctx.lineWidth = 2 * invZ;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, -pr * 1.25, pr * 0.28, 0, Math.PI * 2);
         ctx.fillStyle = '#FFFFFF';
         ctx.fill();
         ctx.restore();
@@ -1048,14 +1233,14 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       ctx.restore();
       ctx.restore();
 
-      // 13. Compass Bezel (bottom-right clear of inspector on mobile, top-right beside controls on desktop)
+      // 13. Compass Bezel (clear of top-right controls on desktop & mobile)
       const isHeadingMode = s.followCar && s.headingUp;
-      const { x: compassX, y: compassY } = getCompassPosition(width, height, Boolean(s.selectedPin));
-      const compassR = 21;
+      const { x: compassX, y: compassY } = getCompassPosition(width);
+      const compassR = 20;
 
       ctx.save();
       ctx.translate(compassX, compassY);
-      ctx.globalAlpha = isHeadingMode ? 0.92 : 0.72;
+      ctx.globalAlpha = isHeadingMode ? 0.94 : 0.78;
 
       ctx.save();
       ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(15, 23, 42, 0.14)';
@@ -1063,7 +1248,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       ctx.shadowOffsetY = 2;
       ctx.beginPath();
       ctx.arc(0, 0, compassR, 0, Math.PI * 2);
-      ctx.fillStyle = isDark ? 'rgba(22, 24, 29, 0.78)' : 'rgba(255, 255, 255, 0.84)';
+      ctx.fillStyle = isDark ? 'rgba(22, 24, 29, 0.82)' : 'rgba(255, 255, 255, 0.88)';
       ctx.fill();
       ctx.restore();
 
@@ -1128,6 +1313,83 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       ctx.restore();
 
       ctx.restore();
+
+      // 14. Dynamic Metric / Imperial Scale Bar
+      const targetBarPx = 76;
+      const metersPerPx = 1 / cam.zoom;
+      let scalePx = targetBarPx;
+      let scaleLabel = '';
+
+      if (s.unit === 'mph') {
+        const feetCandidates = [50, 100, 200, 500, 1000, 1320, 2640, 5280, 10560];
+        const rawFeet = targetBarPx * metersPerPx * 3.28084;
+        let bestFeet = feetCandidates[0];
+        let bestDiff = Infinity;
+        for (const cand of feetCandidates) {
+          const d = Math.abs(cand - rawFeet);
+          if (d < bestDiff) {
+            bestDiff = d;
+            bestFeet = cand;
+          }
+        }
+        scalePx = (bestFeet / 3.28084) * cam.zoom;
+        scaleLabel =
+          bestFeet >= 5280
+            ? `${(bestFeet / 5280).toFixed(bestFeet % 5280 === 0 ? 0 : 1)} mi`
+            : bestFeet === 1320
+              ? '0.25 mi'
+              : bestFeet === 2640
+                ? '0.5 mi'
+                : `${bestFeet} ft`;
+      } else {
+        const meterCandidates = [20, 50, 100, 200, 500, 1000, 2000, 5000];
+        const rawM = targetBarPx * metersPerPx;
+        let bestM = meterCandidates[0];
+        let bestDiff = Infinity;
+        for (const cand of meterCandidates) {
+          const d = Math.abs(cand - rawM);
+          if (d < bestDiff) {
+            bestDiff = d;
+            bestM = cand;
+          }
+        }
+        scalePx = bestM * cam.zoom;
+        scaleLabel = bestM >= 1000 ? `${bestM / 1000} km` : `${bestM} m`;
+      }
+
+      const clampedScalePx = Math.max(38, Math.min(110, scalePx));
+      const scaleRightX = width >= 640 ? width - 70 : width - 64;
+      const scaleY = width >= 640 ? height - 22 : 135;
+
+      ctx.save();
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = isDark ? 'rgba(15, 33, 56, 0.85)' : 'rgba(255, 255, 255, 0.9)';
+      ctx.strokeText(scaleLabel, scaleRightX, scaleY - 4);
+      ctx.fillStyle = isDark ? '#DCE3EC' : '#2D323A';
+      ctx.fillText(scaleLabel, scaleRightX, scaleY - 4);
+
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = isDark ? 'rgba(15, 33, 56, 0.78)' : 'rgba(255, 255, 255, 0.88)';
+      ctx.beginPath();
+      ctx.moveTo(scaleRightX - clampedScalePx, scaleY - 3);
+      ctx.lineTo(scaleRightX - clampedScalePx, scaleY);
+      ctx.lineTo(scaleRightX, scaleY);
+      ctx.lineTo(scaleRightX, scaleY - 3);
+      ctx.stroke();
+
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = isDark ? '#DCE3EC' : '#2D323A';
+      ctx.beginPath();
+      ctx.moveTo(scaleRightX - clampedScalePx, scaleY - 3);
+      ctx.lineTo(scaleRightX - clampedScalePx, scaleY);
+      ctx.lineTo(scaleRightX, scaleY);
+      ctx.lineTo(scaleRightX, scaleY - 3);
+      ctx.stroke();
+      ctx.restore();
+
       ctx.restore();
 
       rafId = window.requestAnimationFrame(render);
@@ -1163,6 +1425,32 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     };
   };
 
+  const zoomAtScreenPoint = (clientX: number, clientY: number, newZoom: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const cam = camRef.current;
+    const oldZoom = cam.zoom;
+    const clamped = Math.max(0.05, Math.min(2.8, newZoom));
+    if (Math.abs(clamped - oldZoom) < 1e-6) return;
+
+    if (!stateRef.current.followCar) {
+      const rect = canvas.getBoundingClientRect();
+      const sx = clientX - rect.left;
+      const sy = clientY - rect.top;
+      const s = stateRef.current;
+      const centerYOffset = s.followCar && s.headingUp ? rect.height * 0.56 : rect.height * 0.5;
+      const dx = sx - rect.width / 2;
+      const dy = sy - centerYOffset;
+      const cos = Math.cos(-cam.rotationRad);
+      const sin = Math.sin(-cam.rotationRad);
+      const rx = dx * cos - dy * sin;
+      const ry = dx * sin + dy * cos;
+      cam.x += rx * (1 / oldZoom - 1 / clamped);
+      cam.z += ry * (1 / oldZoom - 1 / clamped);
+    }
+    cam.zoom = clamped;
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
     const g = gestureRef.current;
@@ -1171,9 +1459,14 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       g.dragStartScreen = { x: e.clientX, y: e.clientY };
       g.dragMoved = false;
       g.lastPinchDist = null;
+      g.lastPinchMid = null;
     } else if (g.activePointers.size === 2) {
       const pts = Array.from(g.activePointers.values());
       g.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      g.lastPinchMid = {
+        x: (pts[0].x + pts[1].x) * 0.5,
+        y: (pts[0].y + pts[1].y) * 0.5,
+      };
     }
   };
 
@@ -1185,13 +1478,34 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
 
     if (g.activePointers.size === 2) {
       flyTargetRef.current = null;
+      followZoomTargetRef.current = null;
       const pts = Array.from(g.activePointers.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const mid = {
+        x: (pts[0].x + pts[1].x) * 0.5,
+        y: (pts[0].y + pts[1].y) * 0.5,
+      };
+
+      if (g.lastPinchMid) {
+        const mdx = mid.x - g.lastPinchMid.x;
+        const mdy = mid.y - g.lastPinchMid.y;
+        if (Math.hypot(mdx, mdy) > 1.5) {
+          if (stateRef.current.followCar) onBreakFollow();
+          const cam = camRef.current;
+          const cos = Math.cos(-cam.rotationRad);
+          const sin = Math.sin(-cam.rotationRad);
+          cam.x -= (mdx * cos - mdy * sin) / cam.zoom;
+          cam.z -= (mdx * sin + mdy * cos) / cam.zoom;
+        }
+      }
+
       if (g.lastPinchDist && g.lastPinchDist > 0) {
         const scale = dist / g.lastPinchDist;
-        camRef.current.zoom = Math.max(0.05, Math.min(2.8, camRef.current.zoom * scale));
+        zoomAtScreenPoint(mid.x, mid.y, camRef.current.zoom * scale);
       }
+
       g.lastPinchDist = dist;
+      g.lastPinchMid = mid;
       g.dragMoved = true;
       return;
     }
@@ -1224,21 +1538,50 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     const wasMoved = g.dragMoved;
     const wasSingle = g.activePointers.size === 1;
     g.activePointers.delete(e.pointerId);
-    if (g.activePointers.size < 2) g.lastPinchDist = null;
+    if (g.activePointers.size < 2) {
+      g.lastPinchDist = null;
+      g.lastPinchMid = null;
+    }
 
     if (wasSingle && !wasMoved) {
       const rect = e.currentTarget.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
-      const { x: compassX, y: compassY } = getCompassPosition(
-        rect.width,
-        rect.height,
-        Boolean(stateRef.current.selectedPin)
-      );
+      const { x: compassX, y: compassY } = getCompassPosition(rect.width);
       if (Math.hypot(sx - compassX, sy - compassY) <= 26) {
+        g.lastTap = null;
         stateRef.current.onToggleHeadingUp();
         return;
       }
+
+      const now = performance.now();
+      const prevTap = g.lastTap;
+      if (
+        prevTap &&
+        now - prevTap.time < 280 &&
+        Math.hypot(e.clientX - prevTap.x, e.clientY - prevTap.y) < 28
+      ) {
+        g.lastTap = null;
+        const world = screenToWorld(e.clientX, e.clientY);
+        const nextZoom = Math.min(2.8, camRef.current.zoom * 1.85);
+        if (stateRef.current.followCar) {
+          const distFromCar = Math.hypot(
+            world.x - stateRef.current.frame.x,
+            world.z - stateRef.current.frame.z
+          );
+          if (distFromCar > 75 / camRef.current.zoom) {
+            onBreakFollow();
+            flyTargetRef.current = { x: world.x, z: world.z, zoom: nextZoom };
+          } else {
+            flyTargetRef.current = null;
+            camRef.current.zoom = nextZoom;
+          }
+        } else {
+          flyTargetRef.current = { x: world.x, z: world.z, zoom: nextZoom };
+        }
+        return;
+      }
+      g.lastTap = { time: now, x: e.clientX, y: e.clientY };
 
       const world = screenToWorld(e.clientX, e.clientY);
       const s = stateRef.current;
@@ -1261,14 +1604,45 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         }
       }
 
+      if (s.layers.collectibles) {
+        const hitRadiusM = 16 / camRef.current.zoom;
+        let bestCollectible: { x: number; z: number; label: string } | null = null;
+        let bestDist = hitRadiusM;
+        for (let i = 0; i < SMASH_GATE_COORDS.length; i += 3) {
+          const cx = SMASH_GATE_COORDS[i];
+          const cz = SMASH_GATE_COORDS[i + 2];
+          const d = Math.hypot(cx - world.x, cz - world.z);
+          if (d < bestDist) {
+            bestDist = d;
+            bestCollectible = { x: cx, z: cz, label: `Smash Gate #${i / 3 + 1}` };
+          }
+        }
+        for (let i = 0; i < BILLBOARD_COORDS.length; i += 3) {
+          const bx = BILLBOARD_COORDS[i];
+          const bz = BILLBOARD_COORDS[i + 2];
+          const d = Math.hypot(bx - world.x, bz - world.z);
+          if (d < bestDist) {
+            bestDist = d;
+            bestCollectible = { x: bx, z: bz, label: `Burnout Billboard #${i / 3 + 1}` };
+          }
+        }
+        if (bestCollectible) {
+          const lookup = lookupRoadAt(bestCollectible.x, bestCollectible.z);
+          onSelectPoint(bestCollectible.x, bestCollectible.z, lookup, undefined, bestCollectible.label);
+          return;
+        }
+      }
+
       const lookup = lookupRoadAt(world.x, world.z);
       onSelectPoint(world.x, world.z, lookup);
     }
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+    flyTargetRef.current = null;
+    followZoomTargetRef.current = null;
     const factor = e.deltaY < 0 ? 1.16 : 0.86;
-    camRef.current.zoom = Math.max(0.05, Math.min(2.8, camRef.current.zoom * factor));
+    zoomAtScreenPoint(e.clientX, e.clientY, camRef.current.zoom * factor);
   };
 
   return (

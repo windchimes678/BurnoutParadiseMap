@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MapPin, Navigation2, Search, X } from 'lucide-react';
+import { MapPin, Navigation, Navigation2, Search, X } from 'lucide-react';
 import { DISTRICTS, DISTRICT_LABELS } from '../data/paradiseBasemap';
 import { PARADISE_POIS, POI_CATEGORY_META } from '../data/paradisePOIs';
 import { ROAD_LABEL_ANCHORS } from '../data/paradiseRoadData';
-import { DriveTheme, MapPOI } from '../types/navigation';
+import { DriveTheme, MapPOI, POICategory, SpeedUnit } from '../types/navigation';
 import { resolveDistrictAt } from '../utils/mapLookup';
+import { formatRouteDistance } from '../utils/routePlanner';
 
 export interface SearchableLocation {
   id: string;
@@ -20,13 +21,34 @@ export interface SearchableLocation {
   searchKey: string;
 }
 
+type SearchFilter = 'all' | POICategory;
+
+const FILTER_TABS: Array<{ id: SearchFilter; label: string }> = [
+  { id: 'all', label: 'All' },
+  { id: 'repair_shop', label: 'Repair' },
+  { id: 'gas_station', label: 'Gas' },
+  { id: 'paint_shop', label: 'Paint' },
+  { id: 'junkyard', label: 'Junkyard' },
+  { id: 'landmark', label: 'Landmarks' },
+];
+
 interface LocationSearchProps {
   theme: DriveTheme;
+  carPos: { x: number; z: number };
+  unit: SpeedUnit;
   onSelect: (loc: SearchableLocation) => void;
+  onRoute: (loc: SearchableLocation) => void;
 }
 
-export const LocationSearch: React.FC<LocationSearchProps> = ({ theme, onSelect }) => {
+export const LocationSearch: React.FC<LocationSearchProps> = ({
+  theme,
+  carPos,
+  unit,
+  onSelect,
+  onRoute,
+}) => {
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<SearchFilter>('all');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -94,13 +116,29 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({ theme, onSelect 
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) {
-      return catalog.filter((item) => item.kind === 'poi' && item.poi?.type === 'landmark').slice(0, 8);
-    }
-    const tokens = q.split(/\s+/).filter(Boolean);
-    const scored: Array<{ item: SearchableLocation; score: number }> = [];
+    const pool =
+      filter === 'all'
+        ? catalog
+        : catalog.filter((item) => item.kind === 'poi' && item.poi?.type === filter);
 
-    for (const item of catalog) {
+    if (!q) {
+      const browseItems =
+        filter === 'all'
+          ? pool.filter((item) => item.kind === 'poi')
+          : pool;
+      return browseItems
+        .map((item) => ({
+          item,
+          distM: Math.hypot(item.x - carPos.x, item.z - carPos.z),
+        }))
+        .sort((a, b) => a.distM - b.distM)
+        .slice(0, 12);
+    }
+
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const scored: Array<{ item: SearchableLocation; score: number; distM: number }> = [];
+
+    for (const item of pool) {
       const nameLow = item.name.toLowerCase();
       if (!tokens.every((t) => item.searchKey.includes(t))) continue;
       let score = 0;
@@ -109,16 +147,22 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({ theme, onSelect 
       else if (nameLow.includes(q)) score += 35;
       if (item.kind === 'poi') score += item.poi?.type === 'landmark' ? 14 : 10;
       else if (item.kind === 'district') score += 8;
-      scored.push({ item, score });
+      const distM = Math.hypot(item.x - carPos.x, item.z - carPos.z);
+      scored.push({ item, score, distM });
     }
 
-    scored.sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name));
-    return scored.slice(0, 12).map((s) => s.item);
-  }, [catalog, query]);
+    scored.sort(
+      (a, b) =>
+        b.score - a.score ||
+        a.distM - b.distM ||
+        a.item.name.localeCompare(b.item.name)
+    );
+    return scored.slice(0, 14).map(({ item, distM }) => ({ item, distM }));
+  }, [carPos.x, carPos.z, catalog, filter, query]);
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [query]);
+  }, [query, filter]);
 
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -126,12 +170,27 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({ theme, onSelect 
         setOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
     window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const pick = (loc: SearchableLocation) => {
     onSelect(loc);
+    setQuery(loc.name);
+    setOpen(false);
+    inputRef.current?.blur();
+  };
+
+  const routeTo = (e: React.MouseEvent, loc: SearchableLocation) => {
+    e.stopPropagation();
+    onRoute(loc);
     setQuery(loc.name);
     setOpen(false);
     inputRef.current?.blur();
@@ -148,7 +207,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({ theme, onSelect 
       setActiveIndex((i) => (results.length > 0 ? (i - 1 + results.length) % results.length : 0));
     } else if (e.key === 'Enter' && results.length > 0) {
       e.preventDefault();
-      pick(results[Math.min(activeIndex, results.length - 1)]);
+      pick(results[Math.min(activeIndex, results.length - 1)].item);
     } else if (e.key === 'Escape') {
       setOpen(false);
       inputRef.current?.blur();
@@ -159,7 +218,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({ theme, onSelect 
 
   return (
     <div ref={containerRef} className="pointer-events-auto relative w-full">
-      <div className="flex items-center gap-2 rounded-xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-sm px-3 py-2 focus-within:border-[var(--md-primary)] transition-colors">
+      <div className="flex items-center gap-2 rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-sm px-3.5 py-2 min-h-[44px] focus-within:border-[var(--md-primary)] transition-colors">
         <Search className="w-4 h-4 shrink-0 text-[var(--md-on-surface-variant)]" />
         <input
           ref={inputRef}
@@ -171,9 +230,9 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({ theme, onSelect 
             setOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Search landmarks, streets, shops..."
+          placeholder="Search Paradise City or nearest shop..."
           aria-label="Search Paradise City locations"
-          className="w-full min-w-0 bg-transparent text-xs font-medium text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] focus:outline-none"
+          className="w-full min-w-0 bg-transparent text-sm sm:text-xs font-medium text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] focus:outline-none"
         />
         {query && (
           <button
@@ -184,58 +243,98 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({ theme, onSelect 
               inputRef.current?.focus();
             }}
             aria-label="Clear search"
-            className="min-h-[36px] min-w-[36px] -my-1.5 -mr-1.5 rounded-lg flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] hover:text-[var(--md-on-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] transition-colors cursor-pointer shrink-0"
+            className="min-h-[40px] min-w-[40px] -my-2 -mr-2 rounded-xl flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] hover:text-[var(--md-on-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         )}
       </div>
 
       {open && (
-        <div className="mt-1.5 rounded-xl bg-[var(--md-surface)]/98 backdrop-blur-md border border-[var(--md-outline)] shadow-lg overflow-hidden max-h-64 overflow-y-auto">
-          {results.length === 0 ? (
-            <div className="px-3.5 py-3 text-xs text-[var(--md-on-surface-variant)]">
-              No matching location found in Paradise City.
-            </div>
-          ) : (
-            <div className="py-1 divide-y divide-[var(--md-outline)]/50">
-              {results.map((item, idx) => {
-                const dotColor = isDark ? item.colorDark : item.colorLight;
-                const isSelected = idx === activeIndex;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => pick(item)}
-                    className={`w-full min-h-[44px] text-left px-3 py-2 flex items-center gap-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-primary)] cursor-pointer ${
-                      isSelected
-                        ? 'bg-[var(--md-primary-container)]/60'
-                        : 'hover:bg-[var(--md-surface-variant)]'
-                    }`}
-                  >
-                    <span
-                      className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: `${dotColor}20`, color: dotColor }}
+        <div className="mt-1.5 rounded-2xl bg-[var(--md-surface)]/98 backdrop-blur-md border border-[var(--md-outline)] shadow-xl overflow-hidden flex flex-col max-h-[52dvh] sm:max-h-80">
+          {/* Quick Category Filter Tabs (Nearest First) */}
+          <div className="px-2 py-1.5 border-b border-[var(--md-outline)] flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
+            {FILTER_TABS.map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilter(tab.id)}
+                  className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] ${
+                    active
+                      ? 'bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]'
+                      : 'text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] hover:text-[var(--md-on-surface)]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="overflow-y-auto overscroll-contain">
+            {results.length === 0 ? (
+              <div className="px-4 py-4 text-xs text-[var(--md-on-surface-variant)]">
+                No matching location found in Paradise City.
+              </div>
+            ) : (
+              <div className="py-1 divide-y divide-[var(--md-outline)]/50">
+                {results.map(({ item, distM }, idx) => {
+                  const dotColor = isDark ? item.colorDark : item.colorLight;
+                  const isSelected = idx === activeIndex;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`w-full min-h-[48px] flex items-center transition-colors ${
+                        isSelected
+                          ? 'bg-[var(--md-primary-container)]/55'
+                          : 'hover:bg-[var(--md-surface-variant)]'
+                      }`}
                     >
-                      {item.kind === 'district' ? (
-                        <Navigation2 className="w-3.5 h-3.5" />
-                      ) : (
-                        <MapPin className="w-3.5 h-3.5" />
-                      )}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-semibold text-[var(--md-on-surface)] truncate">
-                        {item.name}
-                      </div>
-                      <div className="text-[11px] text-[var(--md-on-surface-variant)] truncate">
-                        {item.subtitle}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => pick(item)}
+                        className="flex-1 min-w-0 min-h-[48px] text-left px-3 py-2 flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-primary)] cursor-pointer"
+                      >
+                        <span
+                          className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+                          style={{ backgroundColor: `${dotColor}20`, color: dotColor }}
+                        >
+                          {item.kind === 'district' ? (
+                            <Navigation2 className="w-3.5 h-3.5" />
+                          ) : (
+                            <MapPin className="w-3.5 h-3.5" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-[var(--md-on-surface)] truncate">
+                            {item.name}
+                          </div>
+                          <div className="text-[11px] text-[var(--md-on-surface-variant)] truncate">
+                            <span className="font-mono-tabular font-medium text-[var(--md-on-surface)]/80">
+                              {formatRouteDistance(distM, unit)}
+                            </span>
+                            <span aria-hidden="true"> · </span>
+                            <span>{item.subtitle}</span>
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => routeTo(e, item)}
+                        aria-label={`Set destination to ${item.name}`}
+                        title={`Fastest route to ${item.name}`}
+                        className="min-h-[44px] min-w-[44px] mr-1 rounded-xl flex items-center justify-center text-[var(--md-primary)] hover:bg-[var(--md-primary-container)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] transition-colors cursor-pointer shrink-0"
+                      >
+                        <Navigation className="w-4 h-4" />
+                      </button>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
