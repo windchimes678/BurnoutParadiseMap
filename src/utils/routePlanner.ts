@@ -5,15 +5,18 @@ import {
   ROAD_SECTION_STRIDE,
   STREET_NAMES,
 } from '../data/paradiseRoadData';
+import { TRAFFIC_LANE_DATA } from '../data/paradiseTrafficLanes';
 import {
   ComputedRoute,
   RoadClass,
   RouteDestination,
   RouteManeuverType,
+  RouteOptions,
   RouteProgress,
   RouteStep,
   SpeedUnit,
 } from '../types/navigation';
+import { distanceToRoadQuad, ptSegDistSq } from './mapLookup';
 
 const CLS_LIST: RoadClass[] = ['street', 'arterial', 'highway', 'shortcut', 'car_park', 'offroad'];
 
@@ -40,6 +43,7 @@ const CLASS_SPEED_MPS: Record<RoadClass, number> = {
 interface GraphEdge {
   to: number;
   mx: number;
+  my: number;
   mz: number;
   distM: number;
   cost: number;
@@ -51,6 +55,7 @@ interface RoadGraph {
   cy: Float32Array;
   cz: Float32Array;
   cls: RoadClass[];
+  layer: Uint8Array;
   streetRef: Int32Array;
   inMainComp: Uint8Array;
   adj: GraphEdge[][];
@@ -58,40 +63,159 @@ interface RoadGraph {
 }
 
 const SNAP_CELL_SIZE = 140;
+const PORTAL_MATCH_TOL = 0.45;
+const PORTAL_SUB_MAX_DY = 5.5;
 let cachedGraph: RoadGraph | null = null;
 
-function ptSegDistSq(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const len2 = dx * dx + dz * dz;
-  if (len2 < 1e-6) {
-    const ex = px - ax;
-    const ez = pz - az;
-    return ex * ex + ez * ez;
-  }
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
-  const rx = px - (ax + t * dx);
-  const rz = pz - (az + t * dz);
-  return rx * rx + rz * rz;
+interface PortalEntry {
+  i: number;
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  mx: number;
+  mz: number;
+  y: number;
+  cls: RoadClass;
+  layer: number;
 }
 
-function segSegDist(
-  ax: number,
-  az: number,
-  bx: number,
-  bz: number,
-  cx: number,
-  cz: number,
-  dx: number,
-  dz: number
-): number {
-  const d2 = Math.min(
-    ptSegDistSq(ax, az, cx, cz, dx, dz),
-    ptSegDistSq(bx, bz, cx, cz, dx, dz),
-    ptSegDistSq(cx, cz, ax, az, bx, bz),
-    ptSegDistSq(dx, dz, ax, az, bx, bz)
-  );
-  return Math.sqrt(d2);
+function matchPortals(a: PortalEntry, b: PortalEntry): 'exact' | 'sub' | null {
+  const f1 =
+    Math.hypot(a.ax - b.ax, a.az - b.az) <= PORTAL_MATCH_TOL &&
+    Math.hypot(a.bx - b.bx, a.bz - b.bz) <= PORTAL_MATCH_TOL;
+  const f2 =
+    Math.hypot(a.ax - b.bx, a.az - b.bz) <= PORTAL_MATCH_TOL &&
+    Math.hypot(a.bx - b.ax, a.bz - b.az) <= PORTAL_MATCH_TOL;
+  if (f1 || f2) return 'exact';
+
+  if (Math.abs(a.y - b.y) > PORTAL_SUB_MAX_DY) return null;
+  const tolSq = PORTAL_MATCH_TOL * PORTAL_MATCH_TOL;
+  const aOnB =
+    ptSegDistSq(a.ax, a.az, b.ax, b.az, b.bx, b.bz) <= tolSq &&
+    ptSegDistSq(a.bx, a.bz, b.ax, b.az, b.bx, b.bz) <= tolSq;
+  const bOnA =
+    ptSegDistSq(b.ax, b.az, a.ax, a.az, a.bx, a.bz) <= tolSq &&
+    ptSegDistSq(b.bx, b.bz, a.ax, a.az, a.bx, a.bz) <= tolSq;
+  if (aOnB || bOnA) return 'sub';
+
+  return null;
+}
+
+function pointInQuadIdx(px: number, pz: number, quadIdx: number): boolean {
+  const o = quadIdx * ROAD_SECTION_STRIDE;
+  let pos = 0;
+  let neg = 0;
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) & 3;
+    const xi = ROAD_SECTION_DATA[o + i * 2];
+    const zi = ROAD_SECTION_DATA[o + i * 2 + 1];
+    const xj = ROAD_SECTION_DATA[o + j * 2];
+    const zj = ROAD_SECTION_DATA[o + j * 2 + 1];
+    const c = (xj - xi) * (pz - zi) - (zj - zi) * (px - xi);
+    if (c > 0) pos++;
+    else if (c < 0) neg++;
+    if (pos > 0 && neg > 0) return false;
+  }
+  return true;
+}
+
+interface LaneFlowInfo {
+  ux: number;
+  uz: number;
+  strength: number; // 1.0 = highway 1-way, 0.45 = arterial 1-way
+}
+
+function buildOneWayFlowMap(cls: RoadClass[]): Array<LaneFlowInfo | null> {
+  const LANE_CELL = 80;
+  const laneGrid = new Map<string, Array<{ mx: number; mz: number; ux: number; uz: number }>>();
+
+  let ptr = 0;
+  const len = TRAFFIC_LANE_DATA.length;
+  while (ptr < len) {
+    ptr++; // isWide
+    const count = TRAFFIC_LANE_DATA[ptr++];
+    for (let k = 0; k < count - 1; k++) {
+      const ax = TRAFFIC_LANE_DATA[ptr + k * 2];
+      const az = TRAFFIC_LANE_DATA[ptr + k * 2 + 1];
+      const bx = TRAFFIC_LANE_DATA[ptr + k * 2 + 2];
+      const bz = TRAFFIC_LANE_DATA[ptr + k * 2 + 3];
+      const segLen = Math.hypot(bx - ax, bz - az);
+      if (segLen < 0.5) continue;
+      const mx = (ax + bx) * 0.5;
+      const mz = (az + bz) * 0.5;
+      const key = `${Math.floor(mx / LANE_CELL)},${Math.floor(mz / LANE_CELL)}`;
+      let bucket = laneGrid.get(key);
+      if (!bucket) {
+        bucket = [];
+        laneGrid.set(key, bucket);
+      }
+      bucket.push({ mx, mz, ux: (bx - ax) / segLen, uz: (bz - az) / segLen });
+    }
+    ptr += count * 2;
+  }
+
+  const flowMap: Array<LaneFlowInfo | null> = new Array(ROAD_SECTION_COUNT).fill(null);
+  for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
+    const roadCls = cls[i];
+    if (roadCls !== 'highway' && roadCls !== 'arterial') continue;
+
+    const o = i * ROAD_SECTION_STRIDE;
+    const cx =
+      (ROAD_SECTION_DATA[o] +
+        ROAD_SECTION_DATA[o + 2] +
+        ROAD_SECTION_DATA[o + 4] +
+        ROAD_SECTION_DATA[o + 6]) *
+      0.25;
+    const cz =
+      (ROAD_SECTION_DATA[o + 1] +
+        ROAD_SECTION_DATA[o + 3] +
+        ROAD_SECTION_DATA[o + 5] +
+        ROAD_SECTION_DATA[o + 7]) *
+      0.25;
+
+    const gx = Math.floor(cx / LANE_CELL);
+    const gz = Math.floor(cz / LANE_CELL);
+    const dirs: Array<{ ux: number; uz: number }> = [];
+
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const list = laneGrid.get(`${gx + dx},${gz + dz}`);
+        if (!list) continue;
+        for (let k = 0; k < list.length; k++) {
+          const seg = list[k];
+          if (pointInQuadIdx(seg.mx, seg.mz, i)) {
+            dirs.push(seg);
+          }
+        }
+      }
+    }
+
+    if (dirs.length === 0) continue;
+    let hasOpposing = false;
+    let sumX = dirs[0].ux;
+    let sumZ = dirs[0].uz;
+    for (let k = 1; k < dirs.length; k++) {
+      if (dirs[0].ux * dirs[k].ux + dirs[0].uz * dirs[k].uz < -0.5) {
+        hasOpposing = true;
+        break;
+      }
+      sumX += dirs[k].ux;
+      sumZ += dirs[k].uz;
+    }
+    if (hasOpposing) continue;
+
+    const mag = Math.hypot(sumX, sumZ);
+    if (mag > 0.25) {
+      flowMap[i] = {
+        ux: sumX / mag,
+        uz: sumZ / mag,
+        strength: roadCls === 'highway' ? 1.0 : 0.45,
+      };
+    }
+  }
+
+  return flowMap;
 }
 
 function resolveSectionStreetName(streetRef: number, cls: RoadClass): string {
@@ -114,24 +238,12 @@ function getRoadGraph(): RoadGraph {
   const cy = new Float32Array(ROAD_SECTION_COUNT);
   const cz = new Float32Array(ROAD_SECTION_COUNT);
   const cls: RoadClass[] = new Array(ROAD_SECTION_COUNT);
+  const layer = new Uint8Array(ROAD_SECTION_COUNT);
   const streetRef = new Int32Array(ROAD_SECTION_COUNT);
   const adj: GraphEdge[][] = Array.from({ length: ROAD_SECTION_COUNT }, () => []);
   const snapGrid = new Map<string, number[]>();
 
-  interface PortalEntry {
-    i: number;
-    ax: number;
-    az: number;
-    bx: number;
-    bz: number;
-    mx: number;
-    mz: number;
-    y: number;
-  }
-
-  const portalGrid = new Map<string, PortalEntry[]>();
-  const PORTAL_CELL = 40;
-
+  // Pass 1: Decode quad metadata & snap grid first so Pass 2 flow-map knows classes
   for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
     const o = i * ROAD_SECTION_STRIDE;
     const x0 = ROAD_SECTION_DATA[o];
@@ -145,13 +257,14 @@ function getRoadGraph(): RoadGraph {
     const y = ROAD_SECTION_DATA[o + 8];
     const meta = ROAD_SECTION_DATA[o + 9];
 
-    const seam = meta & 0x0f;
     const roadCls = CLS_LIST[(meta >> 4) & 7] ?? 'street';
+    const roadLayer = (meta >> 7) & 3;
 
     cx[i] = (x0 + x1 + x2 + x3) * 0.25;
     cy[i] = y;
     cz[i] = (z0 + z1 + z2 + z3) * 0.25;
     cls[i] = roadCls;
+    layer[i] = roadLayer;
     streetRef[i] = ROAD_SECTION_DATA[o + 10];
 
     const sx = Math.floor(cx[i] / SNAP_CELL_SIZE);
@@ -163,9 +276,32 @@ function getRoadGraph(): RoadGraph {
       snapGrid.set(sKey, sBucket);
     }
     sBucket.push(i);
+  }
 
-    const vx = [x0, x1, x2, x3];
-    const vz = [z0, z1, z2, z3];
+  const flowMap = buildOneWayFlowMap(cls);
+
+  // Pass 2: Connect ONLY true physical portal seams (never jumping bridge boundaries / guardrails)
+  const portalGrid = new Map<string, PortalEntry[]>();
+  const PORTAL_CELL = 40;
+
+  for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
+    const o = i * ROAD_SECTION_STRIDE;
+    const vx = [
+      ROAD_SECTION_DATA[o],
+      ROAD_SECTION_DATA[o + 2],
+      ROAD_SECTION_DATA[o + 4],
+      ROAD_SECTION_DATA[o + 6],
+    ];
+    const vz = [
+      ROAD_SECTION_DATA[o + 1],
+      ROAD_SECTION_DATA[o + 3],
+      ROAD_SECTION_DATA[o + 5],
+      ROAD_SECTION_DATA[o + 7],
+    ];
+    const y = cy[i];
+    const seam = ROAD_SECTION_DATA[o + 9] & 0x0f;
+    const roadCls = cls[i];
+    const roadLayer = layer[i];
 
     for (let k = 0; k < 4; k++) {
       if ((seam & (1 << k)) === 0) continue;
@@ -179,36 +315,82 @@ function getRoadGraph(): RoadGraph {
 
       const gx = Math.floor(mx / PORTAL_CELL);
       const gz = Math.floor(mz / PORTAL_CELL);
+      const pA: PortalEntry = { i, ax, az, bx, bz, mx, mz, y, cls: roadCls, layer: roadLayer };
 
       for (let dx = -1; dx <= 1; dx++) {
         for (let dz = -1; dz <= 1; dz++) {
           const list = portalGrid.get(`${gx + dx},${gz + dz}`);
           if (!list) continue;
           for (let p = 0; p < list.length; p++) {
-            const other = list[p];
-            if (other.i === i) continue;
-            if (Math.abs(other.y - y) > 15) continue;
-            if (segSegDist(ax, az, bx, bz, other.ax, other.az, other.bx, other.bz) < 3.0) {
-              const j = other.i;
-              // Avoid duplicate edges between same pair
-              if (adj[i].some((e) => e.to === j)) continue;
+            const pB = list[p];
+            if (pB.i === i) continue;
+            const matchType = matchPortals(pA, pB);
+            if (!matchType) continue;
 
-              const emx = (mx + other.mx) * 0.5;
-              const emz = (mz + other.mz) * 0.5;
-              const distM =
-                Math.hypot(emx - cx[i], emz - cz[i]) + Math.hypot(cx[j] - emx, cz[j] - emz);
+            const j = pB.i;
+            if (adj[i].some((e) => e.to === j)) continue;
 
-              const fA = CLASS_COST_FACTOR[roadCls];
-              const fB = CLASS_COST_FACTOR[cls[j]];
-              const avgFactor = (fA + fB) * 0.5;
-              const avgSpeed = (CLASS_SPEED_MPS[roadCls] + CLASS_SPEED_MPS[cls[j]]) * 0.5;
+            const emx = (mx + pB.mx) * 0.5;
+            const emy = (y + pB.y) * 0.5;
+            const emz = (mz + pB.mz) * 0.5;
+            const distM =
+              Math.hypot(emx - cx[i], emz - cz[i]) + Math.hypot(cx[j] - emx, cz[j] - emz);
 
-              const cost = distM * avgFactor;
-              const timeSec = distM / avgSpeed;
+            const fA = CLASS_COST_FACTOR[roadCls];
+            const fB = CLASS_COST_FACTOR[cls[j]];
+            const avgFactor = (fA + fB) * 0.5;
+            const avgSpeed = (CLASS_SPEED_MPS[roadCls] + CLASS_SPEED_MPS[cls[j]]) * 0.5;
+            const baseCost = distM * avgFactor;
+            const timeSec = distM / avgSpeed;
 
-              adj[i].push({ to: j, mx: emx, mz: emz, distM, cost, timeSec });
-              adj[j].push({ to: i, mx: emx, mz: emz, distM, cost, timeSec });
+            // Compute directional traffic-lane penalty so A* respects 1-way carriageways & ramps
+            const dirDx = cx[j] - cx[i];
+            const dirDz = cz[j] - cz[i];
+            const dirLen = Math.hypot(dirDx, dirDz) || 1;
+            const ux = dirDx / dirLen;
+            const uz = dirDz / dirLen;
+
+            let fwdMult = 1.0;
+            let revMult = 1.0;
+
+            const flowI = flowMap[i];
+            if (flowI) {
+              const dot = ux * flowI.ux + uz * flowI.uz;
+              if (dot < -0.45) {
+                fwdMult = Math.max(fwdMult, flowI.strength >= 0.9 ? 2.8 : 1.45);
+              } else if (dot > 0.45) {
+                revMult = Math.max(revMult, flowI.strength >= 0.9 ? 2.8 : 1.45);
+              }
             }
+
+            const flowJ = flowMap[j];
+            if (flowJ) {
+              const dot = ux * flowJ.ux + uz * flowJ.uz;
+              if (dot < -0.45) {
+                fwdMult = Math.max(fwdMult, flowJ.strength >= 0.9 ? 2.8 : 1.45);
+              } else if (dot > 0.45) {
+                revMult = Math.max(revMult, flowJ.strength >= 0.9 ? 2.8 : 1.45);
+              }
+            }
+
+            adj[i].push({
+              to: j,
+              mx: emx,
+              my: emy,
+              mz: emz,
+              distM,
+              cost: baseCost * fwdMult,
+              timeSec,
+            });
+            adj[j].push({
+              to: i,
+              mx: emx,
+              my: emy,
+              mz: emz,
+              distM,
+              cost: baseCost * revMult,
+              timeSec,
+            });
           }
         }
       }
@@ -219,7 +401,7 @@ function getRoadGraph(): RoadGraph {
         pBucket = [];
         portalGrid.set(pKey, pBucket);
       }
-      pBucket.push({ i, ax, az, bx, bz, mx, mz, y });
+      pBucket.push(pA);
     }
   }
 
@@ -252,7 +434,7 @@ function getRoadGraph(): RoadGraph {
     inMainComp[bestComp[k]] = 1;
   }
 
-  cachedGraph = { cx, cy, cz, cls, streetRef, inMainComp, adj, snapGrid };
+  cachedGraph = { cx, cy, cz, cls, layer, streetRef, inMainComp, adj, snapGrid };
   return cachedGraph;
 }
 
@@ -277,9 +459,10 @@ function snapToRoadNode(
         for (let k = 0; k < bucket.length; k++) {
           const idx = bucket[k];
           if (requireMainComp && !graph.inMainComp[idx]) continue;
-          const d2d = Math.hypot(graph.cx[idx] - x, graph.cz[idx] - z);
-          const dy = typeof y === 'number' ? Math.abs(graph.cy[idx] - y) * 2.2 : 0;
-          const score = d2d + dy;
+          const quadDist = distanceToRoadQuad(x, z, idx);
+          const centroidDist = Math.hypot(graph.cx[idx] - x, graph.cz[idx] - z);
+          const dy = typeof y === 'number' ? Math.abs(graph.cy[idx] - y) * 9.0 : 0;
+          const score = quadDist + dy + centroidDist * 0.04;
           if (score < bestScore) {
             bestScore = score;
             bestNode = idx;
@@ -287,7 +470,7 @@ function snapToRoadNode(
         }
       }
     }
-    if (bestNode !== -1 && bestScore < radius * SNAP_CELL_SIZE) break;
+    if (bestNode !== -1 && bestScore < radius * SNAP_CELL_SIZE * 0.7) break;
   }
 
   if (bestNode !== -1) return bestNode;
@@ -295,9 +478,10 @@ function snapToRoadNode(
   // Global fallback scan
   for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
     if (requireMainComp && !graph.inMainComp[i]) continue;
-    const d2d = Math.hypot(graph.cx[i] - x, graph.cz[i] - z);
-    const dy = typeof y === 'number' ? Math.abs(graph.cy[i] - y) * 2.2 : 0;
-    const score = d2d + dy;
+    const quadDist = distanceToRoadQuad(x, z, i);
+    const centroidDist = Math.hypot(graph.cx[i] - x, graph.cz[i] - z);
+    const dy = typeof y === 'number' ? Math.abs(graph.cy[i] - y) * 9.0 : 0;
+    const score = quadDist + dy + centroidDist * 0.04;
     if (score < bestScore) {
       bestScore = score;
       bestNode = i;
@@ -359,19 +543,25 @@ class MinHeap {
   }
 }
 
-function simplifyPolyline(
-  pts: Array<{ x: number; z: number; nodeIdx: number }>,
-  toleranceM: number
-): Array<{ x: number; z: number; nodeIdx: number }> {
+interface RawRoutePoint {
+  x: number;
+  y: number;
+  z: number;
+  nodeIdx: number;
+  prevNodeIdx: number;
+  keep: boolean;
+}
+
+function simplifyPolyline(pts: RawRoutePoint[], toleranceM: number): RawRoutePoint[] {
   if (pts.length <= 2) return pts;
-  const out: Array<{ x: number; z: number; nodeIdx: number }> = [pts[0]];
+  const out: RawRoutePoint[] = [pts[0]];
   let anchor = pts[0];
 
   for (let i = 1; i < pts.length - 1; i++) {
     const curr = pts[i];
     const next = pts[i + 1];
     const d2 = ptSegDistSq(curr.x, curr.z, anchor.x, anchor.z, next.x, next.z);
-    if (d2 > toleranceM * toleranceM) {
+    if (curr.keep || d2 > toleranceM * toleranceM) {
       out.push(curr);
       anchor = curr;
     }
@@ -394,11 +584,137 @@ function classifyTurn(angleDeg: number): RouteManeuverType {
   return 'right';
 }
 
-function formatManeuverVerb(type: RouteManeuverType, street: string): string {
+function compassDirectionWord(dx: number, dz: number): string {
+  // 0 deg = North (-Z), 90 deg = East (+X), 180 deg = South (+Z), 270 deg = West (-X)
+  const deg = (((Math.atan2(dx, -dz) * 180) / Math.PI) + 360) % 360;
+  const words = [
+    'Northbound',
+    'Northeast',
+    'Eastbound',
+    'Southeast',
+    'Southbound',
+    'Southwest',
+    'Westbound',
+    'Northwest',
+  ];
+  return words[Math.round(deg / 45) % 8];
+}
+
+function extractConnectingRoadName(
+  graph: RoadGraph,
+  pts: RawRoutePoint[],
+  startIndex: number,
+  targetCls: RoadClass
+): string {
+  // Look ahead a couple vertices past a junction quad so "I-88 Section 4 & Sullivan Ave" resolves cleanly to "Sullivan Ave"
+  let fallback = 'Road';
+  const limit = Math.min(pts.length - 1, startIndex + 3);
+  for (let idx = startIndex; idx <= limit; idx++) {
+    const node = pts[idx].nodeIdx;
+    if (node < 0) continue;
+    const raw = resolveSectionStreetName(graph.streetRef[node], graph.cls[node]);
+    if (fallback === 'Road' && raw !== 'Road') fallback = raw;
+
+    if (raw.includes(' & ')) {
+      const parts = raw.split(' & ').map((p) => p.trim());
+      if (targetCls === 'highway') {
+        const hw = parts.find((p) => p.startsWith('I-88') || p.includes('Expy'));
+        if (hw) return hw;
+      } else {
+        const local = parts.find((p) => !p.startsWith('I-88'));
+        if (local) return local;
+      }
+    }
+
+    if (graph.cls[node] === targetCls && raw !== 'Road' && !raw.includes(' & ')) {
+      return raw;
+    }
+  }
+  return fallback;
+}
+
+function detectHighwayForkSide(
+  graph: RoadGraph,
+  currNode: number,
+  prevNode: number,
+  nextNode: number,
+  v1x: number,
+  v1z: number,
+  v2x: number,
+  v2z: number,
+  turnAngleDeg: number
+): 'fork_left' | 'fork_right' | null {
+  if (currNode < 0 || nextNode < 0 || currNode === nextNode) return null;
+  const edges = graph.adj[currNode];
+  if (!edges || edges.length < 3) return null;
+
+  const len1 = Math.hypot(v1x, v1z);
+  const len2 = Math.hypot(v2x, v2z);
+  if (len1 < 1 || len2 < 1) return null;
+
+  let bestAltScore = -Infinity;
+  let altDx = 0;
+  let altDz = 0;
+  let altIsHighway = false;
+
+  for (let i = 0; i < edges.length; i++) {
+    const to = edges[i].to;
+    if (to === prevNode || to === nextNode) continue;
+    const dx = graph.cx[to] - graph.cx[currNode];
+    const dz = graph.cz[to] - graph.cz[currNode];
+    const dLen = Math.hypot(dx, dz);
+    if (dLen < 1) continue;
+    const forwardDot = (v1x * dx + v1z * dz) / (len1 * dLen);
+    // Must be an actual diverging forward branch (not a reverse edge or 90-degree cross street)
+    if (forwardDot > 0.35 && forwardDot > bestAltScore) {
+      bestAltScore = forwardDot;
+      altDx = dx / dLen;
+      altDz = dz / dLen;
+      altIsHighway = graph.cls[to] === 'highway';
+    }
+  }
+
+  if (bestAltScore <= 0.35) return null;
+  // Don't alert when staying straight (<18 deg) past a non-highway ramp/shortcut
+  if (!altIsHighway && Math.abs(turnAngleDeg) < 18) return null;
+
+  const c2x = v2x / len2;
+  const c2z = v2z / len2;
+  const cross = altDx * c2z - altDz * c2x;
+  if (Math.abs(cross) < 0.1) return null;
+  return cross < 0 ? 'fork_left' : 'fork_right';
+}
+
+function formatManeuverVerb(
+  type: RouteManeuverType,
+  street: string,
+  headingLabel: string
+): string {
   const hasNamedStreet = street && street !== 'Road';
   const onto = hasNamedStreet ? ` onto ${street}` : '';
   const on = hasNamedStreet ? ` on ${street}` : '';
+
   switch (type) {
+    case 'exit_left':
+      return `Take exit left${onto}`;
+    case 'exit_right':
+      return `Take exit right${onto}`;
+    case 'merge_left':
+      return hasNamedStreet
+        ? `Merge left onto ${street}${street.startsWith('I-88') ? ` ${headingLabel}` : ''}`
+        : `Merge left onto highway`;
+    case 'merge_right':
+      return hasNamedStreet
+        ? `Merge right onto ${street}${street.startsWith('I-88') ? ` ${headingLabel}` : ''}`
+        : `Merge right onto highway`;
+    case 'fork_left':
+      return hasNamedStreet
+        ? `Keep left at fork onto ${street}${street.startsWith('I-88') ? ` ${headingLabel}` : ''}`
+        : 'Keep left at fork';
+    case 'fork_right':
+      return hasNamedStreet
+        ? `Keep right at fork onto ${street}${street.startsWith('I-88') ? ` ${headingLabel}` : ''}`
+        : 'Keep right at fork';
     case 'slight_left':
       return `Keep left${onto}`;
     case 'left':
@@ -422,7 +738,7 @@ function formatManeuverVerb(type: RouteManeuverType, street: string): string {
 
 function buildRouteSteps(
   graph: RoadGraph,
-  pts: Array<{ x: number; z: number; nodeIdx: number }>,
+  pts: RawRoutePoint[],
   destination: RouteDestination
 ): RouteStep[] {
   const steps: RouteStep[] = [];
@@ -431,8 +747,9 @@ function buildRouteSteps(
     cumDist.push(cumDist[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
   }
 
-  let lastStepDist = -100;
+  let lastStepDist = -200;
   let lastStreet = '';
+  let lastInstruction = '';
 
   for (let i = 1; i < pts.length - 1; i++) {
     const prev = pts[i - 1];
@@ -445,25 +762,80 @@ function buildRouteSteps(
     const v2z = next.z - curr.z;
     const len1 = Math.hypot(v1x, v1z);
     const len2 = Math.hypot(v2x, v2z);
-    if (len1 < 6 || len2 < 6) continue;
+    if (len1 < 4 || len2 < 4) continue;
 
     // Cross and dot in XZ plane (screen-space clockwise = right turn)
     const cross = (v1x * v2z - v1z * v2x) / (len1 * len2);
     const dot = (v1x * v2x + v1z * v2z) / (len1 * len2);
     const angleDeg = (Math.atan2(cross, dot) * 180) / Math.PI;
-    const type = classifyTurn(angleDeg);
+    let type = classifyTurn(angleDeg);
 
-    const lookIdx = Math.min(i + 1, pts.length - 1);
-    const refNode = pts[lookIdx].nodeIdx >= 0 ? pts[lookIdx].nodeIdx : curr.nodeIdx;
-    const street =
-      refNode >= 0
-        ? resolveSectionStreetName(graph.streetRef[refNode], graph.cls[refNode])
-        : 'Road';
+    const prevNode = prev.nodeIdx >= 0 ? prev.nodeIdx : curr.nodeIdx;
+    const currNode = curr.nodeIdx >= 0 ? curr.nodeIdx : next.nodeIdx;
+    const nextNode = next.nodeIdx >= 0 ? next.nodeIdx : currNode;
 
+    const fromNode = curr.prevNodeIdx >= 0 ? curr.prevNodeIdx : prevNode;
+    const fromCls: RoadClass = fromNode >= 0 ? graph.cls[fromNode] : 'street';
+    const currCls: RoadClass = currNode >= 0 ? graph.cls[currNode] : 'street';
+    const nextCls: RoadClass = nextNode >= 0 ? graph.cls[nextNode] : 'street';
+
+    const street = extractConnectingRoadName(graph, pts, i + 1, nextCls);
+    const headingLabel = compassDirectionWord(v2x, v2z);
     const dist = cumDist[i];
     const streetChanged = street !== 'Road' && street !== lastStreet;
-    const isHighwayChange =
-      refNode >= 0 && graph.cls[refNode] === 'highway' && streetChanged && street.startsWith('I-88');
+
+    const enteringHighway = currCls !== 'highway' && nextCls === 'highway';
+    const exitingHighway = currCls === 'highway' && nextCls !== 'highway';
+    const enteringShortcut = currCls !== 'shortcut' && nextCls === 'shortcut';
+    const onHighway = currCls === 'highway' && nextCls === 'highway';
+
+    let hint: string | undefined;
+
+    if (exitingHighway) {
+      type = angleDeg < 0 ? 'exit_left' : 'exit_right';
+      hint = nextCls === 'shortcut' ? 'Shortcut Exit' : 'Exit Ramp';
+    } else if (enteringHighway) {
+      type = angleDeg < 0 ? 'merge_left' : 'merge_right';
+      hint = 'Highway Merge';
+    } else if (onHighway) {
+      const forkSide = detectHighwayForkSide(
+        graph,
+        currNode,
+        fromNode,
+        nextNode,
+        v1x,
+        v1z,
+        v2x,
+        v2z,
+        angleDeg
+      );
+      if (forkSide) {
+        type = forkSide;
+        hint = 'Highway Fork';
+      } else if (streetChanged && street.startsWith('I-88') && Math.abs(angleDeg) >= 22) {
+        type = angleDeg < 0 ? 'fork_left' : 'fork_right';
+        hint = 'Interchange';
+      }
+    } else if (enteringShortcut) {
+      hint = 'Shortcut';
+    }
+
+    const layerChange =
+      currNode >= 0 && fromNode >= 0 && graph.layer[currNode] !== graph.layer[fromNode];
+    const dyStep = next.y - prev.y;
+    if (!hint && layerChange) {
+      if (dyStep > 3.5) hint = 'Bridge Ramp';
+      else if (dyStep < -3.5) hint = 'Descent Ramp';
+      else if (graph.layer[currNode] > 0) hint = 'Overpass';
+    }
+
+    const isHighwayManeuver =
+      type === 'exit_left' ||
+      type === 'exit_right' ||
+      type === 'merge_left' ||
+      type === 'merge_right' ||
+      type === 'fork_left' ||
+      type === 'fork_right';
 
     const isMajorTurn =
       type === 'left' ||
@@ -471,35 +843,55 @@ function buildRouteSteps(
       type === 'sharp_left' ||
       type === 'sharp_right' ||
       type === 'uturn';
+
     const isSlightAtJunction =
-      (type === 'slight_left' || type === 'slight_right') && streetChanged;
+      (type === 'slight_left' || type === 'slight_right') && (streetChanged || enteringShortcut);
 
-    if (isMajorTurn || isSlightAtJunction || isHighwayChange) {
-      if (dist - lastStepDist < 42 && !isMajorTurn) continue;
-      if (dist - lastStepDist < 28 && steps.length > 0) continue;
+    if (isHighwayManeuver || isMajorTurn || isSlightAtJunction || enteringShortcut) {
+      // Suppress gentle/repeated curve steps on the exact same named street
+      if (!isHighwayManeuver && !enteringShortcut && !streetChanged && Math.abs(angleDeg) < 62) {
+        continue;
+      }
+      const minSpacing = isHighwayManeuver || isMajorTurn ? 32 : 48;
+      if (dist - lastStepDist < minSpacing && steps.length > 0) continue;
 
-      const labelType = type === 'straight' ? 'straight' : type;
+      const instruction =
+        enteringShortcut && !exitingHighway
+          ? type === 'straight'
+            ? 'Take shortcut ahead'
+            : `Take shortcut ${angleDeg < 0 ? 'left' : 'right'}`
+          : formatManeuverVerb(type, street, headingLabel);
+
+      if (instruction === lastInstruction && dist - lastStepDist < 180) continue;
+
       steps.push({
-        type: labelType,
-        instruction: formatManeuverVerb(labelType, street),
+        type,
+        instruction,
         streetName: street === 'Road' ? 'Local Road' : street,
+        hint,
         x: curr.x,
+        y: curr.y,
         z: curr.z,
         distanceFromStartM: dist,
+        outgoingAngleRad: Math.atan2(v2z, v2x),
       });
       lastStepDist = dist;
       lastStreet = street;
+      lastInstruction = instruction;
     }
   }
 
   const totalDist = cumDist[cumDist.length - 1] ?? 0;
+  const lastPt = pts.length >= 2 ? pts[pts.length - 2] : pts[0];
   steps.push({
     type: 'arrive',
     instruction: `Arrive at ${destination.name}`,
     streetName: destination.name,
     x: destination.x,
+    y: destination.y,
     z: destination.z,
     distanceFromStartM: totalDist,
+    outgoingAngleRad: lastPt ? Math.atan2(destination.z - lastPt.z, destination.x - lastPt.x) : 0,
   });
 
   return steps;
@@ -509,9 +901,11 @@ export function findFastestRoute(
   startX: number,
   startZ: number,
   startY: number | undefined,
-  destination: RouteDestination
+  destination: RouteDestination,
+  options?: RouteOptions
 ): ComputedRoute | null {
   const graph = getRoadGraph();
+  const allowShortcuts = options?.allowShortcuts !== false;
   const startNode = snapToRoadNode(graph, startX, startZ, startY, true);
   const goalNode = snapToRoadNode(graph, destination.x, destination.z, destination.y, true);
 
@@ -543,7 +937,11 @@ export function findFastestRoute(
     for (let i = 0; i < edges.length; i++) {
       const e = edges[i];
       if (closed[e.to]) continue;
-      const tentativeG = currG + e.cost;
+      const shortcutPenalty =
+        !allowShortcuts && (graph.cls[curr] === 'shortcut' || graph.cls[e.to] === 'shortcut')
+          ? 4.5
+          : 1.0;
+      const tentativeG = currG + e.cost * shortcutPenalty;
       if (tentativeG < gScore[e.to]) {
         cameFrom[e.to] = curr;
         gScore[e.to] = tentativeG;
@@ -555,7 +953,6 @@ export function findFastestRoute(
 
   if (!found) return null;
 
-  // Reconstruct node chain
   const nodeChain: number[] = [];
   let trace = goalNode;
   while (trace !== -1) {
@@ -565,18 +962,33 @@ export function findFastestRoute(
   }
   nodeChain.reverse();
 
-  const rawPoints: Array<{ x: number; z: number; nodeIdx: number }> = [];
+  const rawPoints: RawRoutePoint[] = [];
   const startSnapX = graph.cx[startNode];
+  const startSnapY = graph.cy[startNode];
   const startSnapZ = graph.cz[startNode];
   const endSnapX = graph.cx[goalNode];
+  const endSnapY = graph.cy[goalNode];
   const endSnapZ = graph.cz[goalNode];
 
-  // If the car is already within 30m of the start quad, start directly from car position
-  if (Math.hypot(startX - startSnapX, startZ - startSnapZ) < 60) {
-    rawPoints.push({ x: startX, z: startZ, nodeIdx: startNode });
-  } else {
-    rawPoints.push({ x: startX, z: startZ, nodeIdx: startNode });
-    rawPoints.push({ x: startSnapX, z: startSnapZ, nodeIdx: startNode });
+  const startElev = typeof startY === 'number' ? startY : startSnapY;
+  rawPoints.push({
+    x: startX,
+    y: startElev,
+    z: startZ,
+    nodeIdx: startNode,
+    prevNodeIdx: -1,
+    keep: true,
+  });
+
+  if (Math.hypot(startX - startSnapX, startZ - startSnapZ) >= 60) {
+    rawPoints.push({
+      x: startSnapX,
+      y: startSnapY,
+      z: startSnapZ,
+      nodeIdx: startNode,
+      prevNodeIdx: -1,
+      keep: true,
+    });
   }
 
   let estTimeSec = 0;
@@ -584,20 +996,55 @@ export function findFastestRoute(
     const u = nodeChain[i];
     const v = nodeChain[i + 1];
     const edge = graph.adj[u].find((e) => e.to === v);
+    const streetChanged = graph.streetRef[u] !== graph.streetRef[v] || graph.cls[u] !== graph.cls[v];
+    const isForkNode = graph.adj[u].length >= 3 || graph.adj[v].length >= 3;
+    const isLayerTransition = graph.layer[u] !== graph.layer[v];
+    const keep = streetChanged || isForkNode || isLayerTransition;
+
     if (edge) {
-      rawPoints.push({ x: edge.mx, z: edge.mz, nodeIdx: v });
+      rawPoints.push({
+        x: edge.mx,
+        y: edge.my,
+        z: edge.mz,
+        nodeIdx: v,
+        prevNodeIdx: u,
+        keep,
+      });
       estTimeSec += edge.timeSec;
     } else {
-      rawPoints.push({ x: graph.cx[v], z: graph.cz[v], nodeIdx: v });
+      rawPoints.push({
+        x: graph.cx[v],
+        y: graph.cy[v],
+        z: graph.cz[v],
+        nodeIdx: v,
+        prevNodeIdx: u,
+        keep,
+      });
     }
   }
 
   if (Math.hypot(destination.x - endSnapX, destination.z - endSnapZ) > 12) {
-    rawPoints.push({ x: endSnapX, z: endSnapZ, nodeIdx: goalNode });
+    rawPoints.push({
+      x: endSnapX,
+      y: endSnapY,
+      z: endSnapZ,
+      nodeIdx: goalNode,
+      prevNodeIdx: nodeChain.length >= 2 ? nodeChain[nodeChain.length - 2] : -1,
+      keep: true,
+    });
   }
-  rawPoints.push({ x: destination.x, z: destination.z, nodeIdx: goalNode });
 
-  const simplified = simplifyPolyline(rawPoints, 2.2);
+  const destElev = typeof destination.y === 'number' ? destination.y : endSnapY;
+  rawPoints.push({
+    x: destination.x,
+    y: destElev,
+    z: destination.z,
+    nodeIdx: goalNode,
+    prevNodeIdx: -1,
+    keep: true,
+  });
+
+  const simplified = simplifyPolyline(rawPoints, 2.0);
   let totalDistanceM = 0;
   for (let i = 1; i < simplified.length; i++) {
     totalDistanceM += Math.hypot(
@@ -613,13 +1060,13 @@ export function findFastestRoute(
   const steps = buildRouteSteps(graph, simplified, destination);
 
   return {
-    points: simplified.map(({ x, z }) => ({ x, z })),
+    points: simplified.map(({ x, y, z }) => ({ x, y, z })),
     totalDistanceM,
     estimatedSeconds: Math.max(1, Math.round(estTimeSec)),
     steps,
     destination,
-    snappedStart: { x: startSnapX, z: startSnapZ },
-    snappedEnd: { x: endSnapX, z: endSnapZ },
+    snappedStart: { x: startSnapX, y: startSnapY, z: startSnapZ },
+    snappedEnd: { x: endSnapX, y: endSnapY, z: endSnapZ },
   };
 }
 
@@ -627,33 +1074,48 @@ export function computeRouteProgress(
   route: ComputedRoute,
   carX: number,
   carZ: number,
-  speedMps: number
+  speedMps: number,
+  carY?: number
 ): RouteProgress {
   const pts = route.points;
-  const distToDest = Math.hypot(route.destination.x - carX, route.destination.z - carZ);
-  const arrived = distToDest <= 38;
+  const distToDestXZ = Math.hypot(route.destination.x - carX, route.destination.z - carZ);
+  const destVerticalDiff =
+    typeof carY === 'number' && typeof route.destination.y === 'number'
+      ? Math.abs(carY - route.destination.y)
+      : 0;
+  const arrived = distToDestXZ <= 38 && destVerticalDiff <= 14;
 
   if (pts.length < 2) {
-    const lastStep = route.steps[route.steps.length - 1];
+    const lastStepIndex = Math.max(0, route.steps.length - 1);
+    const lastStep = route.steps[lastStepIndex];
     return {
-      remainingDistanceM: distToDest,
-      estimatedSeconds: Math.round(distToDest / Math.max(speedMps, 42)),
-      distanceToNextStepM: distToDest,
+      remainingDistanceM: distToDestXZ,
+      traveledDistanceM: 0,
+      progressFraction: arrived ? 1 : 0,
+      estimatedSeconds: Math.round(distToDestXZ / Math.max(speedMps, 42)),
+      distanceToNextStepM: distToDestXZ,
       nextStep: lastStep,
-      distanceToRouteM: distToDest,
+      nextStepIndex: lastStepIndex,
+      followingStep: null,
+      distanceToRouteM:
+        destVerticalDiff > 6.5 ? Math.max(distToDestXZ, destVerticalDiff * 12) : distToDestXZ,
       arrived,
     };
   }
 
-  // Project car position onto closest route segment
-  let bestDistSq = Infinity;
+  // Project car position onto closest 3D-disambiguated route segment
+  let bestScoreSq = Infinity;
+  let bestDistXZ = Infinity;
+  let bestDy = 0;
   let traveledM = 0;
   let runningM = 0;
 
   for (let i = 0; i < pts.length - 1; i++) {
     const ax = pts[i].x;
+    const ay = pts[i].y;
     const az = pts[i].z;
     const bx = pts[i + 1].x;
+    const by = pts[i + 1].y;
     const bz = pts[i + 1].z;
     const dx = bx - ax;
     const dz = bz - az;
@@ -665,28 +1127,48 @@ export function computeRouteProgress(
         : 0;
     const px = ax + t * dx;
     const pz = az + t * dz;
-    const dSq = (carX - px) * (carX - px) + (carZ - pz) * (carZ - pz);
-    if (dSq < bestDistSq) {
-      bestDistSq = dSq;
+    const py = ay + t * (by - ay);
+    const dXZSq = (carX - px) * (carX - px) + (carZ - pz) * (carZ - pz);
+    const dy = typeof carY === 'number' ? Math.abs(carY - py) : 0;
+
+    // Heavily penalize mismatched vertical decks so driving under a bridge never snaps onto it
+    const scoreSq = dXZSq + (dy > 5.5 ? dy * dy * 144 : dy * dy * 4);
+    if (scoreSq < bestScoreSq) {
+      bestScoreSq = scoreSq;
+      bestDistXZ = Math.sqrt(dXZSq);
+      bestDy = dy;
       traveledM = runningM + t * segLen;
     }
     runningM += segLen;
   }
 
+  // Vertical separation > 6.5m means the car dropped off or drove under an elevated route deck
+  const distanceToRouteM = bestDy > 6.5 ? Math.max(bestDistXZ, bestDy * 12) : bestDistXZ;
+
   const remainingDistanceM = Math.max(0, route.totalDistanceM - traveledM);
+  const progressFraction =
+    arrived ? 1 : route.totalDistanceM > 1 ? Math.min(1, Math.max(0, traveledM / route.totalDistanceM)) : 0;
   const ratio = route.totalDistanceM > 1 ? remainingDistanceM / route.totalDistanceM : 0;
   const paceMps = speedMps > 12 ? speedMps * 0.8 + 42 * 0.2 : 42;
   const estimatedSeconds = arrived
     ? 0
-    : Math.max(1, Math.round(Math.min(route.estimatedSeconds * ratio * 1.15, remainingDistanceM / paceMps)));
+    : Math.max(
+        1,
+        Math.round(Math.min(route.estimatedSeconds * ratio * 1.15, remainingDistanceM / paceMps))
+      );
 
-  let nextStep = route.steps[route.steps.length - 1];
+  let nextStepIndex = Math.max(0, route.steps.length - 1);
+  let nextStep = route.steps[nextStepIndex];
   for (let i = 0; i < route.steps.length; i++) {
     if (route.steps[i].distanceFromStartM > traveledM + 14) {
       nextStep = route.steps[i];
+      nextStepIndex = i;
       break;
     }
   }
+
+  const followingStep =
+    nextStepIndex + 1 < route.steps.length ? route.steps[nextStepIndex + 1] : null;
 
   const distanceToNextStepM = arrived
     ? 0
@@ -694,10 +1176,14 @@ export function computeRouteProgress(
 
   return {
     remainingDistanceM,
+    traveledDistanceM: traveledM,
+    progressFraction,
     estimatedSeconds,
     distanceToNextStepM,
     nextStep,
-    distanceToRouteM: Math.sqrt(bestDistSq),
+    nextStepIndex,
+    followingStep,
+    distanceToRouteM,
     arrived,
   };
 }

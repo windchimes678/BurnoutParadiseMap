@@ -90,6 +90,12 @@ export type RouteManeuverType =
   | 'slight_right'
   | 'right'
   | 'sharp_right'
+  | 'fork_left'
+  | 'fork_right'
+  | 'merge_left'
+  | 'merge_right'
+  | 'exit_left'
+  | 'exit_right'
   | 'uturn'
   | 'arrive';
 
@@ -97,26 +103,37 @@ export interface RouteStep {
   type: RouteManeuverType;
   instruction: string;
   streetName: string;
+  hint?: string;
   x: number;
+  y?: number;
   z: number;
   distanceFromStartM: number;
+  outgoingAngleRad?: number;
+}
+
+export interface RouteOptions {
+  allowShortcuts?: boolean;
 }
 
 export interface ComputedRoute {
-  points: Array<{ x: number; z: number }>;
+  points: Array<{ x: number; z: number; y: number }>;
   totalDistanceM: number;
   estimatedSeconds: number;
   steps: RouteStep[];
   destination: RouteDestination;
-  snappedStart: { x: number; z: number };
-  snappedEnd: { x: number; z: number };
+  snappedStart: { x: number; z: number; y: number };
+  snappedEnd: { x: number; z: number; y: number };
 }
 
 export interface RouteProgress {
   remainingDistanceM: number;
+  traveledDistanceM: number;
+  progressFraction: number;
   estimatedSeconds: number;
   distanceToNextStepM: number;
   nextStep: RouteStep;
+  nextStepIndex: number;
+  followingStep: RouteStep | null;
   distanceToRouteM: number;
   arrived: boolean;
 }

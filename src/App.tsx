@@ -16,11 +16,18 @@ import {
   Flag,
   List,
   Maximize2,
+  Merge,
+  MoveUpLeft,
+  MoveUpRight,
   Navigation,
   Plug,
   RotateCcw,
+  Split,
   Unplug,
+  Volume2,
+  VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import { LocationSearch, SearchableLocation } from './components/LocationSearch';
 import { MapCameraControls, MapUtilityControls } from './components/MapControls';
@@ -50,6 +57,8 @@ const STORAGE_KEYS = {
   unit: 'pgps_unit',
   wsHost: 'pgps_ws_host',
   wsPort: 'pgps_ws_port',
+  allowShortcuts: 'pgps_allow_shortcuts',
+  voiceEnabled: 'pgps_voice_enabled',
 };
 
 interface InspectedPoint {
@@ -106,7 +115,18 @@ export default function App() {
   const [destination, setDestination] = useState<RouteDestination | null>(null);
   const [activeRoute, setActiveRoute] = useState<ComputedRoute | null>(null);
   const [stepsOpen, setStepsOpen] = useState(false);
+  const [allowShortcuts, setAllowShortcuts] = useState<boolean>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.allowShortcuts);
+    return saved !== 'false';
+  });
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(() => {
+    const saved = localStorage.getItem(STORAGE_KEYS.voiceEnabled);
+    return saved === 'true';
+  });
+  const [reroutingNotice, setReroutingNotice] = useState(false);
   const lastRerouteAtRef = useRef(0);
+  const rerouteTimerRef = useRef<number | null>(null);
+  const lastSpokenKeyRef = useRef<string>('');
 
   useEffect(() => {
     const root = document.documentElement;
@@ -126,6 +146,21 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.wsPort, wsPort);
   }, [wsPort]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.allowShortcuts, String(allowShortcuts));
+  }, [allowShortcuts]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.voiceEnabled, String(voiceEnabled));
+    if (!voiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore browser speech synthesis cancellation failures
+      }
+    }
+  }, [voiceEnabled]);
 
   const { frame, status, lastError, pushFrame } = useGpsTelemetry({
     wsEnabled,
@@ -220,31 +255,70 @@ export default function App() {
     setDriveZoomSignal((s) => ({ minZoom: 0.56, seq: s.seq + 1 }));
   }, []);
 
+  const speakPrompt = useCallback(
+    (text: string) => {
+      if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1.04;
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        // Ignore browsers blocking speech synthesis without gesture
+      }
+    },
+    [voiceEnabled]
+  );
+
   const startNavigation = useCallback(
     (dest: RouteDestination, previewRoute = true) => {
       setDestination(dest);
-      const computed = findFastestRoute(frame.x, frame.z, frame.y, dest);
+      const computed = findFastestRoute(frame.x, frame.z, frame.y, dest, { allowShortcuts });
       setActiveRoute(computed);
       setStepsOpen(false);
       lastRerouteAtRef.current = Date.now();
+      lastSpokenKeyRef.current = '';
       setInspected(null);
       if (computed && previewRoute) {
         fitRouteBounds(computed);
       }
     },
-    [fitRouteBounds, frame.x, frame.y, frame.z]
+    [allowShortcuts, fitRouteBounds, frame.x, frame.y, frame.z]
   );
 
   const clearNavigation = useCallback(() => {
     setDestination(null);
     setActiveRoute(null);
     setStepsOpen(false);
+    setReroutingNotice(false);
+    lastSpokenKeyRef.current = '';
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speech cancellation error
+      }
+    }
   }, []);
+
+  const toggleAllowShortcuts = useCallback(() => {
+    const nextVal = !allowShortcuts;
+    setAllowShortcuts(nextVal);
+    if (destination) {
+      const updated = findFastestRoute(frame.x, frame.z, frame.y, destination, {
+        allowShortcuts: nextVal,
+      });
+      if (updated) {
+        setActiveRoute(updated);
+        lastSpokenKeyRef.current = '';
+      }
+    }
+  }, [allowShortcuts, destination, frame.x, frame.y, frame.z]);
 
   const routeProgress = useMemo(() => {
     if (!activeRoute) return null;
-    return computeRouteProgress(activeRoute, frame.x, frame.z, frame.speedMps);
-  }, [activeRoute, frame.speedMps, frame.x, frame.z]);
+    return computeRouteProgress(activeRoute, frame.x, frame.z, frame.speedMps, frame.y);
+  }, [activeRoute, frame.speedMps, frame.x, frame.y, frame.z]);
 
   // Auto-reroute when car leaves the active route corridor (> 65m off-path)
   useEffect(() => {
@@ -255,11 +329,53 @@ export default function App() {
     if (now - lastRerouteAtRef.current < 600) return;
     lastRerouteAtRef.current = now;
 
-    const updated = findFastestRoute(frame.x, frame.z, frame.y, destination);
+    const updated = findFastestRoute(frame.x, frame.z, frame.y, destination, { allowShortcuts });
     if (updated) {
       setActiveRoute(updated);
+      lastSpokenKeyRef.current = '';
+      setReroutingNotice(true);
+      if (rerouteTimerRef.current) window.clearTimeout(rerouteTimerRef.current);
+      rerouteTimerRef.current = window.setTimeout(() => setReroutingNotice(false), 1500);
+      speakPrompt('Rerouting');
     }
-  }, [activeRoute, destination, frame.x, frame.y, frame.z, routeProgress]);
+  }, [activeRoute, allowShortcuts, destination, frame.x, frame.y, frame.z, routeProgress, speakPrompt]);
+
+  // Hands-free voice prompts for upcoming turns & arrival
+  useEffect(() => {
+    if (!voiceEnabled || !routeProgress || !destination) return;
+    if (routeProgress.arrived) {
+      const key = `arrived_${destination.name}`;
+      if (lastSpokenKeyRef.current !== key) {
+        lastSpokenKeyRef.current = key;
+        speakPrompt(`You have arrived at ${destination.name}`);
+      }
+      return;
+    }
+
+    const d = routeProgress.distanceToNextStepM;
+    const idx = routeProgress.nextStepIndex;
+    if (d <= 130) {
+      const key = `near_${idx}`;
+      if (lastSpokenKeyRef.current !== key) {
+        lastSpokenKeyRef.current = key;
+        speakPrompt(routeProgress.nextStep.instruction);
+      }
+    } else if (d <= 450) {
+      const key = `prep_${idx}`;
+      if (lastSpokenKeyRef.current !== key && lastSpokenKeyRef.current !== `near_${idx}`) {
+        lastSpokenKeyRef.current = key;
+        speakPrompt(
+          `In ${formatRouteDistance(d, unit)}, ${routeProgress.nextStep.instruction}`
+        );
+      }
+    }
+  }, [destination, routeProgress, speakPrompt, unit, voiceEnabled]);
+
+  useEffect(() => {
+    return () => {
+      if (rerouteTimerRef.current) window.clearTimeout(rerouteTimerRef.current);
+    };
+  }, []);
 
   const handleToggleLayer = useCallback((key: keyof MapLayerVisibility) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -280,9 +396,11 @@ export default function App() {
 
   const handleRouteSearchLocation = useCallback(
     (loc: SearchableLocation) => {
+      const lookup = lookupRoadAt(loc.x, loc.z);
       startNavigation(
         {
           x: loc.x,
+          y: lookup.elevationY,
           z: loc.z,
           name: loc.name,
           subtitle: loc.subtitle,
@@ -313,9 +431,13 @@ export default function App() {
     status === 'connected' && !frame.inGame ? 'In Menu · Standby' : liveRoad.streetName;
 
   const isDriveViewActive = followCar && headingUp;
-  const nextTurnPoint =
+  const nextTurnStep =
     routeProgress && !routeProgress.arrived
-      ? { x: routeProgress.nextStep.x, z: routeProgress.nextStep.z }
+      ? {
+          x: routeProgress.nextStep.x,
+          z: routeProgress.nextStep.z,
+          outgoingAngleRad: routeProgress.nextStep.outgoingAngleRad,
+        }
       : null;
 
   const inspectedTitle =
@@ -342,7 +464,8 @@ export default function App() {
             : null
         }
         activeRoute={activeRoute}
-        nextTurnPoint={nextTurnPoint}
+        traveledDistanceM={routeProgress?.traveledDistanceM ?? 0}
+        nextTurnStep={nextTurnStep}
         followCar={followCar}
         headingUp={headingUp}
         zoomSignal={zoomSignal}
@@ -579,7 +702,8 @@ export default function App() {
                           inspected.x,
                           inspected.z,
                           inspected.lookup.elevationY,
-                          destination
+                          destination,
+                          { allowShortcuts }
                         );
                         if (updated) setActiveRoute(updated);
                       }
@@ -599,30 +723,68 @@ export default function App() {
           {destination && activeRoute && routeProgress && (
             <div className="pointer-events-auto w-full rounded-2xl bg-emerald-700/95 dark:bg-emerald-900/95 backdrop-blur-md border border-emerald-500/75 dark:border-emerald-700/80 text-white shadow-xl px-3.5 py-3">
               {stepsOpen && (
-                <div className="mb-2.5 pb-2 border-b border-white/15 max-h-44 overflow-y-auto overscroll-contain space-y-1">
-                  {activeRoute.steps.map((step, idx) => {
-                    const isCurrent =
-                      !routeProgress.arrived &&
-                      step.x === routeProgress.nextStep.x &&
-                      step.z === routeProgress.nextStep.z &&
-                      step.instruction === routeProgress.nextStep.instruction;
-                    return (
-                      <div
-                        key={`${idx}_${step.distanceFromStartM}`}
-                        className={`flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs ${
-                          isCurrent ? 'bg-white/18 font-semibold' : 'text-emerald-50/90'
-                        }`}
-                      >
-                        <span className="w-6 h-6 rounded-md bg-white/15 flex items-center justify-center shrink-0">
-                          <ManeuverIcon type={step.type} size="sm" />
-                        </span>
-                        <span className="min-w-0 flex-1 truncate">{step.instruction}</span>
-                        <span className="text-[11px] font-mono-tabular text-emerald-100/80 shrink-0">
-                          {formatRouteDistance(step.distanceFromStartM, unit)}
-                        </span>
-                      </div>
-                    );
-                  })}
+                <div className="mb-2.5 pb-2 border-b border-white/15">
+                  <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+                    <span className="text-[11px] font-semibold text-emerald-100/85">
+                      Turn-by-Turn ({activeRoute.steps.length} steps)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={toggleAllowShortcuts}
+                      aria-pressed={allowShortcuts}
+                      className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                        allowShortcuts
+                          ? 'bg-white/20 text-white hover:bg-white/28'
+                          : 'bg-white/8 text-emerald-100/80 hover:bg-white/16'
+                      }`}
+                    >
+                      <Zap className="w-3 h-3" />
+                      <span>Shortcuts: {allowShortcuts ? 'On' : 'Off'}</span>
+                    </button>
+                  </div>
+
+                  <div className="max-h-44 overflow-y-auto overscroll-contain space-y-1">
+                    {activeRoute.steps.map((step, idx) => {
+                      const isCurrent =
+                        !routeProgress.arrived && idx === routeProgress.nextStepIndex;
+                      return (
+                        <button
+                          key={`${idx}_${step.distanceFromStartM}`}
+                          type="button"
+                          onClick={() => {
+                            setFollowCar(false);
+                            setHeadingUp(false);
+                            setFocusSignal((s) => ({
+                              x: step.x,
+                              z: step.z,
+                              zoom: 0.62,
+                              seq: s.seq + 1,
+                            }));
+                          }}
+                          className={`w-full min-h-[42px] text-left flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                            isCurrent
+                              ? 'bg-white/18 font-semibold text-white'
+                              : 'text-emerald-50/90 hover:bg-white/10'
+                          }`}
+                        >
+                          <span className="w-6 h-6 rounded-md bg-white/15 flex items-center justify-center shrink-0">
+                            <ManeuverIcon type={step.type} size="sm" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate">{step.instruction}</div>
+                            {step.hint && (
+                              <div className="text-[10px] text-emerald-100/75 truncate">
+                                {step.hint}
+                              </div>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-mono-tabular text-emerald-100/80 shrink-0">
+                            {formatRouteDistance(step.distanceFromStartM, unit)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -635,11 +797,19 @@ export default function App() {
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-bold font-mono-tabular text-white">
-                      {routeProgress.arrived
-                        ? 'Arrived'
-                        : formatRouteDistance(routeProgress.distanceToNextStepM, unit)}
-                    </span>
+                    <div className="flex items-baseline gap-1.5 min-w-0">
+                      <span className="text-sm font-bold font-mono-tabular text-white shrink-0">
+                        {routeProgress.arrived
+                          ? 'Arrived'
+                          : formatRouteDistance(routeProgress.distanceToNextStepM, unit)}
+                      </span>
+                      {!routeProgress.arrived && routeProgress.nextStep.hint && (
+                        <span className="text-xs font-medium text-emerald-100/90 truncate">
+                          <span aria-hidden="true">· </span>
+                          {routeProgress.nextStep.hint}
+                        </span>
+                      )}
+                    </div>
                     <span className="text-[11px] font-medium font-mono-tabular text-emerald-100/90 shrink-0">
                       {formatRouteDistance(routeProgress.remainingDistanceM, unit)} ·{' '}
                       {formatEta(routeProgress.estimatedSeconds)}
@@ -651,16 +821,42 @@ export default function App() {
                       : routeProgress.nextStep.instruction}
                   </div>
                   <div className="mt-0.5 text-[11px] text-emerald-100/85 truncate">
-                    To {destination.name} · {activeRoute.steps.length} steps
+                    {reroutingNotice
+                      ? 'Recalculating fastest route…'
+                      : `To ${destination.name} · ${activeRoute.steps.length} steps`}
                   </div>
                 </div>
+              </div>
+
+              {!routeProgress.arrived && routeProgress.followingStep && (
+                <div className="mt-2 pt-1.5 border-t border-white/12 flex items-center gap-1.5 text-[11px] text-emerald-50/95 min-w-0">
+                  <span className="font-semibold text-emerald-100/80 shrink-0">Then</span>
+                  <span aria-hidden="true" className="text-emerald-200/60">
+                    ·
+                  </span>
+                  <ManeuverIcon type={routeProgress.followingStep.type} size="sm" />
+                  <span className="truncate font-medium">
+                    {routeProgress.followingStep.instruction}
+                  </span>
+                </div>
+              )}
+
+              {/* Journey Completion Progress Track */}
+              <div
+                className="mt-2.5 h-1 w-full rounded-full bg-white/18 overflow-hidden"
+                aria-hidden="true"
+              >
+                <div
+                  className="h-full rounded-full bg-white/90 transition-[width] duration-300"
+                  style={{ width: `${Math.round(routeProgress.progressFraction * 100)}%` }}
+                />
               </div>
 
               <div className="mt-2.5 pt-2.5 border-t border-white/15 flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={enterDriveView}
-                  className={`flex-1 min-h-[42px] sm:min-h-[38px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                  className={`flex-1 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                     isDriveViewActive
                       ? 'bg-white text-emerald-900 shadow-xs'
                       : 'bg-white/18 hover:bg-white/28 text-white'
@@ -673,10 +869,31 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => fitRouteBounds(activeRoute)}
-                  className="min-h-[42px] sm:min-h-[38px] px-2.5 rounded-xl bg-white/12 hover:bg-white/22 text-xs font-semibold text-white whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  aria-label="Route overview"
+                  title="Fit full route overview"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] px-2.5 rounded-xl bg-white/12 hover:bg-white/22 text-xs font-semibold text-white whitespace-nowrap shrink-0 flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <Maximize2 className="w-3.5 h-3.5" />
-                  <span>Overview</span>
+                  <span className="hidden sm:inline">Overview</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setVoiceEnabled((v) => !v)}
+                  aria-pressed={voiceEnabled}
+                  aria-label={voiceEnabled ? 'Mute voice guidance' : 'Enable voice guidance'}
+                  title={voiceEnabled ? 'Voice guidance on' : 'Voice guidance muted'}
+                  className={`min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                    voiceEnabled
+                      ? 'bg-white text-emerald-900 shadow-xs'
+                      : 'bg-white/12 hover:bg-white/22 text-white'
+                  }`}
+                >
+                  {voiceEnabled ? (
+                    <Volume2 className="w-4 h-4" />
+                  ) : (
+                    <VolumeX className="w-4 h-4" />
+                  )}
                 </button>
 
                 <button
@@ -684,7 +901,12 @@ export default function App() {
                   onClick={() => setStepsOpen((v) => !v)}
                   aria-expanded={stepsOpen}
                   aria-label="Toggle turn-by-turn steps"
-                  className="min-h-[42px] sm:min-h-[38px] px-2.5 rounded-xl bg-white/12 hover:bg-white/22 text-xs font-semibold text-white whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  title="Turn-by-turn steps & route options"
+                  className={`min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] px-2.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                    stepsOpen
+                      ? 'bg-white text-emerald-900 shadow-xs'
+                      : 'bg-white/12 hover:bg-white/22 text-white'
+                  }`}
                 >
                   <List className="w-3.5 h-3.5" />
                   {stepsOpen ? (
@@ -698,7 +920,7 @@ export default function App() {
                   type="button"
                   onClick={clearNavigation}
                   aria-label="End navigation route"
-                  className="min-h-[42px] min-w-[42px] sm:min-h-[38px] sm:min-w-[38px] px-2.5 rounded-xl bg-rose-500/30 hover:bg-rose-500/45 text-xs font-semibold text-white whitespace-nowrap shrink-0 flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] px-2.5 rounded-xl bg-rose-500/35 hover:bg-rose-500/50 text-xs font-semibold text-white whitespace-nowrap shrink-0 flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                 >
                   <X className="w-4 h-4" />
                   <span className="hidden sm:inline">End</span>
@@ -721,6 +943,18 @@ function ManeuverIcon({
 }) {
   const cls = size === 'sm' ? 'w-3.5 h-3.5' : 'w-5 h-5';
   switch (type) {
+    case 'exit_left':
+      return <MoveUpLeft className={cls} />;
+    case 'exit_right':
+      return <MoveUpRight className={cls} />;
+    case 'merge_left':
+      return <Merge className={`${cls} -rotate-45`} />;
+    case 'merge_right':
+      return <Merge className={`${cls} rotate-45`} />;
+    case 'fork_left':
+      return <Split className={`${cls} -rotate-12`} />;
+    case 'fork_right':
+      return <Split className={`${cls} rotate-12`} />;
     case 'slight_left':
       return <ArrowUpLeft className={cls} />;
     case 'left':

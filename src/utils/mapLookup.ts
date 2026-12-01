@@ -12,6 +12,7 @@ const CLS_LIST: RoadClass[] = ['street', 'arterial', 'highway', 'shortcut', 'car
 const CELL_SIZE = 140;
 
 interface SpatialSectionEntry {
+  idx: number;
   cx: number;
   cz: number;
   y: number;
@@ -49,9 +50,63 @@ const spatialGrid = new Map<string, SpatialSectionEntry[]>();
       bucket = [];
       spatialGrid.set(key, bucket);
     }
-    bucket.push({ cx, cz, y, cls, isTunnel, streetRef });
+    bucket.push({ idx: i, cx, cz, y, cls, isTunnel, streetRef });
   }
 })();
+
+export function ptSegDistSq(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len2 = dx * dx + dz * dz;
+  if (len2 < 1e-6) {
+    const ex = px - ax;
+    const ez = pz - az;
+    return ex * ex + ez * ez;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
+  const rx = px - (ax + t * dx);
+  const rz = pz - (az + t * dz);
+  return rx * rx + rz * rz;
+}
+
+export function distanceToRoadQuad(px: number, pz: number, quadIdx: number): number {
+  const o = quadIdx * ROAD_SECTION_STRIDE;
+  let pos = 0;
+  let neg = 0;
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) & 3;
+    const xi = ROAD_SECTION_DATA[o + i * 2];
+    const zi = ROAD_SECTION_DATA[o + i * 2 + 1];
+    const xj = ROAD_SECTION_DATA[o + j * 2];
+    const zj = ROAD_SECTION_DATA[o + j * 2 + 1];
+    const cross = (xj - xi) * (pz - zi) - (zj - zi) * (px - xi);
+    if (cross > 0) pos++;
+    else if (cross < 0) neg++;
+  }
+  if (pos === 0 || neg === 0) return 0;
+
+  let minSq = Infinity;
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) & 3;
+    const dSq = ptSegDistSq(
+      px,
+      pz,
+      ROAD_SECTION_DATA[o + i * 2],
+      ROAD_SECTION_DATA[o + i * 2 + 1],
+      ROAD_SECTION_DATA[o + j * 2],
+      ROAD_SECTION_DATA[o + j * 2 + 1]
+    );
+    if (dSq < minSq) minSq = dSq;
+  }
+  return Math.sqrt(minSq);
+}
 
 export function resolveDistrictAt(x: number, z: number): DistrictId {
   for (const d of DISTRICTS) {
@@ -117,12 +172,13 @@ function findBestInRadius(
       if (!list) continue;
       for (let k = 0; k < list.length; k++) {
         const entry = list[k];
-        const d2d = Math.hypot(entry.cx - x, entry.cz - z);
-        const dy = typeof y === 'number' ? Math.abs(entry.y - y) * 2.5 : 0;
-        const score = d2d + dy;
+        const quadDist = distanceToRoadQuad(x, z, entry.idx);
+        const centroidDist = Math.hypot(entry.cx - x, entry.cz - z);
+        const dy = typeof y === 'number' ? Math.abs(entry.y - y) * 9.0 : 0;
+        const score = quadDist + dy + centroidDist * 0.04;
         if (score < bestScore) {
           bestScore = score;
-          bestDist2D = d2d;
+          bestDist2D = quadDist;
           bestEntry = entry;
         }
       }
@@ -137,9 +193,9 @@ export function lookupRoadAt(x: number, z: number, y?: number): RoadLookupResult
   const gz = Math.floor(z / CELL_SIZE);
 
   let match = findBestInRadius(gx, gz, x, z, y, 1);
-  if (!match || match.dist2D >= 180) {
+  if (!match || match.dist2D >= 80) {
     const wide = findBestInRadius(gx, gz, x, z, y, 3);
-    if (wide && (!match || wide.dist2D < match.dist2D)) {
+    if (wide && (!match || wide.dist2D + 0.01 < match.dist2D)) {
       match = wide;
     }
   }

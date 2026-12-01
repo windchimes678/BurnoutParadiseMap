@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MapPin, Navigation, Navigation2, Search, X } from 'lucide-react';
+import {
+  CarFront,
+  Fuel,
+  MapPin,
+  Navigation,
+  Navigation2,
+  Paintbrush,
+  Search,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { DISTRICTS, DISTRICT_LABELS } from '../data/paradiseBasemap';
 import { PARADISE_POIS, POI_CATEGORY_META } from '../data/paradisePOIs';
 import { ROAD_LABEL_ANCHORS } from '../data/paradiseRoadData';
@@ -160,6 +170,35 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
     return scored.slice(0, 14).map(({ item, distM }) => ({ item, distM }));
   }, [carPos.x, carPos.z, catalog, filter, query]);
 
+  const nearestByCategory = useMemo(() => {
+    const categories: Array<{
+      type: POICategory;
+      shortLabel: string;
+      icon: 'repair' | 'gas' | 'paint' | 'junkyard';
+    }> = [
+      { type: 'repair_shop', shortLabel: 'Repair', icon: 'repair' },
+      { type: 'gas_station', shortLabel: 'Gas', icon: 'gas' },
+      { type: 'paint_shop', shortLabel: 'Paint', icon: 'paint' },
+      { type: 'junkyard', shortLabel: 'Junkyard', icon: 'junkyard' },
+    ];
+
+    return categories
+      .map((cat) => {
+        let bestItem: SearchableLocation | null = null;
+        let bestDist = Infinity;
+        for (const item of catalog) {
+          if (item.kind !== 'poi' || item.poi?.type !== cat.type) continue;
+          const d = Math.hypot(item.x - carPos.x, item.z - carPos.z);
+          if (d < bestDist) {
+            bestDist = d;
+            bestItem = item;
+          }
+        }
+        return bestItem ? { ...cat, item: bestItem, distM: bestDist } : null;
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  }, [carPos.x, carPos.z, catalog]);
+
   useEffect(() => {
     setActiveIndex(0);
   }, [query, filter]);
@@ -272,6 +311,47 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
               );
             })}
           </div>
+
+          {/* Quick Route Nearest Essential Service Bar */}
+          {!query.trim() && filter === 'all' && nearestByCategory.length > 0 && (
+            <div className="px-2 py-2 border-b border-[var(--md-outline)] bg-[var(--md-surface-variant)]/45 shrink-0">
+              <div className="px-1 pb-1.5 text-[10px] font-semibold tracking-wide text-[var(--md-on-surface-variant)]">
+                Quick Route Nearest
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {nearestByCategory.map((entry) => {
+                  const accent = isDark ? entry.item.colorDark : entry.item.colorLight;
+                  return (
+                    <button
+                      key={entry.type}
+                      type="button"
+                      onClick={(e) => routeTo(e, entry.item)}
+                      title={`Route to nearest ${entry.shortLabel}: ${entry.item.name}`}
+                      className="min-h-[44px] px-1.5 py-1.5 rounded-xl bg-[var(--md-surface)] hover:bg-[var(--md-surface-container)] border border-[var(--md-outline)] flex flex-col items-center justify-center gap-0.5 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+                    >
+                      <span style={{ color: accent }} className="flex items-center justify-center">
+                        {entry.icon === 'repair' ? (
+                          <Wrench className="w-3.5 h-3.5" />
+                        ) : entry.icon === 'gas' ? (
+                          <Fuel className="w-3.5 h-3.5" />
+                        ) : entry.icon === 'paint' ? (
+                          <Paintbrush className="w-3.5 h-3.5" />
+                        ) : (
+                          <CarFront className="w-3.5 h-3.5" />
+                        )}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[var(--md-on-surface)] leading-tight whitespace-nowrap">
+                        {entry.shortLabel}
+                      </span>
+                      <span className="text-[10px] font-mono-tabular text-[var(--md-on-surface-variant)] leading-tight whitespace-nowrap">
+                        {formatRouteDistance(entry.distM, unit)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="overflow-y-auto overscroll-contain">
             {results.length === 0 ? (

@@ -42,7 +42,8 @@ interface VectorMapCanvasProps {
   layers: MapLayerVisibility;
   selectedPin: { x: number; z: number; label: string } | null;
   activeRoute: ComputedRoute | null;
-  nextTurnPoint: { x: number; z: number } | null;
+  traveledDistanceM?: number;
+  nextTurnStep: { x: number; z: number; outgoingAngleRad?: number } | null;
   followCar: boolean;
   headingUp: boolean;
   zoomSignal: { delta: number; seq: number };
@@ -237,10 +238,11 @@ const ROAD_LAYERS: LayerBucket[] = [0, 1, 2, 3].map(() => ({
   }
 })();
 
-// Pre-bake B5TRAFFIC.BNDL 6,131 lane strips
-const { TRAFFIC_STD_PATH, TRAFFIC_WIDE_PATH } = (() => {
+// Pre-bake B5TRAFFIC.BNDL 6,131 lane strips + directional flow arrow anchors
+const { TRAFFIC_STD_PATH, TRAFFIC_WIDE_PATH, TRAFFIC_ARROW_ANCHORS } = (() => {
   const std = new Path2D();
   const wide = new Path2D();
+  const anchors: number[] = []; // packed [x, z, cos, sin, isWide]
   let ptr = 0;
   const len = TRAFFIC_LANE_DATA.length;
   while (ptr < len) {
@@ -248,14 +250,39 @@ const { TRAFFIC_STD_PATH, TRAFFIC_WIDE_PATH } = (() => {
     const count = TRAFFIC_LANE_DATA[ptr++];
     const target = isWide ? wide : std;
     if (count >= 2) {
-      target.moveTo(TRAFFIC_LANE_DATA[ptr], TRAFFIC_LANE_DATA[ptr + 1]);
+      let px = TRAFFIC_LANE_DATA[ptr];
+      let pz = TRAFFIC_LANE_DATA[ptr + 1];
+      target.moveTo(px, pz);
+      const stepDist = isWide ? 82 : 110;
+      let distSinceArrow = stepDist * 0.55;
       for (let k = 1; k < count; k++) {
-        target.lineTo(TRAFFIC_LANE_DATA[ptr + k * 2], TRAFFIC_LANE_DATA[ptr + k * 2 + 1]);
+        const nx = TRAFFIC_LANE_DATA[ptr + k * 2];
+        const nz = TRAFFIC_LANE_DATA[ptr + k * 2 + 1];
+        target.lineTo(nx, nz);
+        const dx = nx - px;
+        const dz = nz - pz;
+        const segLen = Math.hypot(dx, dz);
+        if (segLen > 1) {
+          const cosA = dx / segLen;
+          const sinA = dz / segLen;
+          let pos = stepDist - distSinceArrow;
+          while (pos <= segLen) {
+            anchors.push(px + cosA * pos, pz + sinA * pos, cosA, sinA, isWide);
+            pos += stepDist;
+          }
+          distSinceArrow = segLen - (pos - stepDist);
+        }
+        px = nx;
+        pz = nz;
       }
     }
     ptr += count * 2;
   }
-  return { TRAFFIC_STD_PATH: std, TRAFFIC_WIDE_PATH: wide };
+  return {
+    TRAFFIC_STD_PATH: std,
+    TRAFFIC_WIDE_PATH: wide,
+    TRAFFIC_ARROW_ANCHORS: new Float32Array(anchors),
+  };
 })();
 
 function lerpAngleDeg(a: number, b: number, t: number): number {
@@ -292,7 +319,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   layers,
   selectedPin,
   activeRoute,
-  nextTurnPoint,
+  traveledDistanceM = 0,
+  nextTurnStep,
   followCar,
   headingUp,
   zoomSignal,
@@ -313,7 +341,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     layers,
     selectedPin,
     activeRoute,
-    nextTurnPoint,
+    traveledDistanceM,
+    nextTurnStep,
     followCar,
     headingUp,
     onToggleHeadingUp,
@@ -325,7 +354,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     layers,
     selectedPin,
     activeRoute,
-    nextTurnPoint,
+    traveledDistanceM,
+    nextTurnStep,
     followCar,
     headingUp,
     onToggleHeadingUp,
@@ -339,6 +369,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   });
   const flyTargetRef = useRef<{ x: number; z: number; zoom: number } | null>(null);
   const followZoomTargetRef = useRef<number | null>(null);
+  const manualDriveZoomRef = useRef(false);
   const smoothCarRef = useRef({
     x: frame.x,
     z: frame.z,
@@ -349,6 +380,9 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     if (zoomSignal.seq === 0) return;
     flyTargetRef.current = null;
     followZoomTargetRef.current = null;
+    if (stateRef.current.followCar && stateRef.current.headingUp) {
+      manualDriveZoomRef.current = true;
+    }
     const factor = zoomSignal.delta > 0 ? 1.38 : 0.72;
     camRef.current.zoom = Math.max(0.05, Math.min(2.8, camRef.current.zoom * factor));
   }, [zoomSignal]);
@@ -356,6 +390,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   useEffect(() => {
     if (!driveZoomSignal || driveZoomSignal.seq === 0) return;
     flyTargetRef.current = null;
+    manualDriveZoomRef.current = false;
     if (camRef.current.zoom < driveZoomSignal.minZoom) {
       followZoomTargetRef.current = driveZoomSignal.minZoom;
     }
@@ -462,15 +497,42 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       }
 
       const cam = camRef.current;
+      if (!(s.followCar && s.headingUp)) {
+        manualDriveZoomRef.current = false;
+      }
+
       if (s.followCar) {
         flyTargetRef.current = null;
-        cam.x += (sc.x - cam.x) * 0.22;
-        cam.z += (sc.z - cam.z) * 0.22;
-        if (followZoomTargetRef.current !== null) {
-          cam.zoom += (followZoomTargetRef.current - cam.zoom) * 0.18;
-          if (Math.abs(followZoomTargetRef.current - cam.zoom) < 0.002) {
-            cam.zoom = followZoomTargetRef.current;
-            followZoomTargetRef.current = null;
+        if (s.headingUp) {
+          const headRad = (sc.headingDeg * Math.PI) / 180;
+          const lookAheadM = s.frame.inGame ? Math.min(70, Math.max(0, s.frame.speedMps) * 0.85) : 0;
+          const targetCamX = sc.x + Math.sin(headRad) * lookAheadM;
+          const targetCamZ = sc.z - Math.cos(headRad) * lookAheadM;
+          cam.x += (targetCamX - cam.x) * 0.2;
+          cam.z += (targetCamZ - cam.z) * 0.2;
+
+          if (!manualDriveZoomRef.current) {
+            const speedZoom = Math.max(
+              0.34,
+              Math.min(0.68, 0.68 - ((Math.max(0, s.frame.speedMps - 12)) / 66) * 0.34)
+            );
+            if (followZoomTargetRef.current !== null && cam.zoom < followZoomTargetRef.current - 0.01) {
+              const targetZoom = Math.max(followZoomTargetRef.current, speedZoom);
+              cam.zoom += (targetZoom - cam.zoom) * 0.16;
+            } else {
+              followZoomTargetRef.current = null;
+              cam.zoom += (speedZoom - cam.zoom) * 0.07;
+            }
+          }
+        } else {
+          cam.x += (sc.x - cam.x) * 0.22;
+          cam.z += (sc.z - cam.z) * 0.22;
+          if (followZoomTargetRef.current !== null) {
+            cam.zoom += (followZoomTargetRef.current - cam.zoom) * 0.18;
+            if (Math.abs(followZoomTargetRef.current - cam.zoom) < 0.002) {
+              cam.zoom = followZoomTargetRef.current;
+              followZoomTargetRef.current = null;
+            }
           }
         }
       } else if (flyTargetRef.current) {
@@ -498,7 +560,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      const centerYOffset = s.followCar && s.headingUp ? height * 0.56 : height * 0.5;
+      const centerYOffset =
+        s.followCar && s.headingUp ? (s.activeRoute ? height * 0.62 : height * 0.57) : height * 0.5;
       const invZ = 1 / cam.zoom;
 
       const viewHalfDiag = Math.hypot(width, height) * 0.65 * invZ + 180;
@@ -781,10 +844,10 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           const curbPath = bucket.curb[cls];
           const colors = palette[cls];
 
-          // Pass A: Exterior curb casing + subtle overpass shadow on layers > 0
+          // Pass A: Exterior curb casing + crisp overpass drop-shadow on bridge layers > 0
           if (layer > 0) {
-            ctx.strokeStyle = isDark ? 'rgba(0,0,0,0.48)' : 'rgba(15,23,42,0.16)';
-            ctx.lineWidth = minCasingPx * 2.2;
+            ctx.strokeStyle = isDark ? 'rgba(0,0,0,0.56)' : 'rgba(15,23,42,0.22)';
+            ctx.lineWidth = minCasingPx * 2.4;
             ctx.stroke(curbPath);
           }
 
@@ -802,96 +865,236 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       }
       ctx.restore();
 
-      // 7. B5TRAFFIC.BNDL Lane Dividers & Split Carriageway Centerlines
-      if (s.layers.trafficLanes && cam.zoom >= 0.24) {
+      // 7. B5TRAFFIC.BNDL Lane Dividers & Directional Flow Arrows
+      if (s.layers.trafficLanes && cam.zoom >= 0.16) {
         ctx.save();
-        ctx.lineCap = 'butt';
-        ctx.setLineDash([7, 9]);
-        ctx.lineWidth = Math.max(0.8, 0.85 * invZ);
-        ctx.strokeStyle = isDark ? 'rgba(203, 213, 225, 0.28)' : 'rgba(100, 116, 139, 0.34)';
-        ctx.stroke(TRAFFIC_STD_PATH);
+        if (cam.zoom >= 0.24) {
+          ctx.lineCap = 'butt';
+          ctx.setLineDash([7, 9]);
+          ctx.lineWidth = Math.max(0.8, 0.85 * invZ);
+          ctx.strokeStyle = isDark ? 'rgba(203, 213, 225, 0.28)' : 'rgba(100, 116, 139, 0.34)';
+          ctx.stroke(TRAFFIC_STD_PATH);
 
-        ctx.setLineDash([10, 10]);
-        ctx.lineWidth = Math.max(1.0, 1.15 * invZ);
-        ctx.strokeStyle = isDark ? 'rgba(253, 224, 71, 0.42)' : 'rgba(180, 83, 9, 0.38)';
-        ctx.stroke(TRAFFIC_WIDE_PATH);
-        ctx.setLineDash([]);
+          ctx.setLineDash([10, 10]);
+          ctx.lineWidth = Math.max(1.0, 1.15 * invZ);
+          ctx.strokeStyle = isDark ? 'rgba(253, 224, 71, 0.42)' : 'rgba(180, 83, 9, 0.38)';
+          ctx.stroke(TRAFFIC_WIDE_PATH);
+          ctx.setLineDash([]);
+        }
+
+        // Directional traffic lane arrows (highway lanes visible from zoom 0.16, city lanes from 0.26)
+        const showStdArrows = cam.zoom >= 0.26;
+        const aLen = Math.max(2.8, 3.6 * invZ);
+        const aHalfW = aLen * 0.62;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(0.95, 1.15 * invZ);
+
+        // Draw wide highway directional arrows
+        ctx.beginPath();
+        for (let i = 0; i < TRAFFIC_ARROW_ANCHORS.length; i += 5) {
+          const isWide = TRAFFIC_ARROW_ANCHORS[i + 4] === 1;
+          if (!isWide) continue;
+          const ax = TRAFFIC_ARROW_ANCHORS[i];
+          const az = TRAFFIC_ARROW_ANCHORS[i + 1];
+          if (ax < viewMinX || ax > viewMaxX || az < viewMinZ || az > viewMaxZ) continue;
+          const cosA = TRAFFIC_ARROW_ANCHORS[i + 2];
+          const sinA = TRAFFIC_ARROW_ANCHORS[i + 3];
+          const tipX = ax + cosA * aLen * 0.55;
+          const tipZ = az + sinA * aLen * 0.55;
+          const baseX = ax - cosA * aLen * 0.45;
+          const baseZ = az - sinA * aLen * 0.45;
+          const perpX = -sinA * aHalfW;
+          const perpZ = cosA * aHalfW;
+          ctx.moveTo(baseX + perpX, baseZ + perpZ);
+          ctx.lineTo(tipX, tipZ);
+          ctx.lineTo(baseX - perpX, baseZ - perpZ);
+        }
+        ctx.strokeStyle = isDark ? 'rgba(253, 224, 71, 0.62)' : 'rgba(146, 64, 14, 0.58)';
+        ctx.stroke();
+
+        // Draw standard street traffic directional arrows when zoomed closer
+        if (showStdArrows) {
+          const sLen = aLen * 0.85;
+          const sHalfW = sLen * 0.6;
+          ctx.beginPath();
+          for (let i = 0; i < TRAFFIC_ARROW_ANCHORS.length; i += 5) {
+            const isWide = TRAFFIC_ARROW_ANCHORS[i + 4] === 1;
+            if (isWide) continue;
+            const ax = TRAFFIC_ARROW_ANCHORS[i];
+            const az = TRAFFIC_ARROW_ANCHORS[i + 1];
+            if (ax < viewMinX || ax > viewMaxX || az < viewMinZ || az > viewMaxZ) continue;
+            const cosA = TRAFFIC_ARROW_ANCHORS[i + 2];
+            const sinA = TRAFFIC_ARROW_ANCHORS[i + 3];
+            const tipX = ax + cosA * sLen * 0.55;
+            const tipZ = az + sinA * sLen * 0.55;
+            const baseX = ax - cosA * sLen * 0.45;
+            const baseZ = az - sinA * sLen * 0.45;
+            const perpX = -sinA * sHalfW;
+            const perpZ = cosA * sHalfW;
+            ctx.moveTo(baseX + perpX, baseZ + perpZ);
+            ctx.lineTo(tipX, tipZ);
+            ctx.lineTo(baseX - perpX, baseZ - perpZ);
+          }
+          ctx.strokeStyle = isDark ? 'rgba(203, 213, 225, 0.46)' : 'rgba(71, 85, 105, 0.48)';
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
-      // 7b. Active Fastest GPS Route Ribbon
+      // 7b. Active Fastest GPS Route Ribbon (Split Traveled vs Remaining Ahead)
       if (s.activeRoute && s.activeRoute.points.length >= 2) {
         const pts = s.activeRoute.points;
+        const splitAt = Math.max(0, s.traveledDistanceM || 0);
+        const traveledPts: Array<{ x: number; z: number }> = [];
+        const remainingPts: Array<{ x: number; z: number }> = [];
+
+        if (splitAt <= 0.5) {
+          for (let i = 0; i < pts.length; i++) {
+            remainingPts.push(pts[i]);
+          }
+        } else {
+          let accumDist = 0;
+          let splitDone = false;
+          traveledPts.push(pts[0]);
+
+          for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i];
+            const b = pts[i + 1];
+            const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+            if (!splitDone) {
+              if (accumDist + segLen >= splitAt && segLen > 1e-4) {
+                const t = Math.max(0, Math.min(1, (splitAt - accumDist) / segLen));
+                const splitPt = {
+                  x: a.x + (b.x - a.x) * t,
+                  z: a.z + (b.z - a.z) * t,
+                };
+                traveledPts.push(splitPt);
+                remainingPts.push(splitPt);
+                remainingPts.push(b);
+                splitDone = true;
+              } else {
+                traveledPts.push(b);
+              }
+            } else {
+              remainingPts.push(b);
+            }
+            accumDist += segLen;
+          }
+
+          if (!splitDone && pts.length > 0) {
+            const last = pts[pts.length - 1];
+            remainingPts.push(last);
+          }
+        }
+
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
 
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].z);
-        for (let i = 1; i < pts.length; i++) {
-          ctx.lineTo(pts[i].x, pts[i].z);
-        }
-
-        // Outer casing for crisp separation from asphalt & highways
-        ctx.lineWidth = Math.max(7.2, 7.0 * invZ);
-        ctx.strokeStyle = isDark ? '#0B3A75' : '#1557B0';
-        ctx.stroke();
-
-        // Inner glowing GPS route line
-        ctx.lineWidth = Math.max(4.4, 4.2 * invZ);
-        ctx.strokeStyle = isDark ? '#669DF6' : '#1A73E8';
-        ctx.stroke();
-
-        // Directional chevrons along the route
-        const stepEvery = 52 * invZ;
-        let accum = stepEvery * 0.5;
-        ctx.strokeStyle = isDark ? '#E8F0FE' : '#FFFFFF';
-        ctx.lineWidth = Math.max(1.3, 1.45 * invZ);
-        const chevSize = Math.max(2.6, 2.8 * invZ);
-
-        for (let i = 0; i < pts.length - 1; i++) {
-          const ax = pts[i].x;
-          const az = pts[i].z;
-          const bx = pts[i + 1].x;
-          const bz = pts[i + 1].z;
-          const dx = bx - ax;
-          const dz = bz - az;
-          const segLen = Math.hypot(dx, dz);
-          if (segLen < 1) continue;
-          const ux = dx / segLen;
-          const uz = dz / segLen;
-          let pos = accum;
-          while (pos <= segLen) {
-            const cx = ax + ux * pos;
-            const cz = az + uz * pos;
-            if (cx >= viewMinX && cx <= viewMaxX && cz >= viewMinZ && cz <= viewMaxZ) {
-              const ang = Math.atan2(uz, ux);
-              ctx.save();
-              ctx.translate(cx, cz);
-              ctx.rotate(ang);
-              ctx.beginPath();
-              ctx.moveTo(-chevSize * 0.65, -chevSize * 0.75);
-              ctx.lineTo(chevSize * 0.55, 0);
-              ctx.lineTo(-chevSize * 0.65, chevSize * 0.75);
-              ctx.stroke();
-              ctx.restore();
-            }
-            pos += stepEvery;
-          }
-          accum = pos - segLen;
-        }
-
-        // Next upcoming maneuver highlight node
-        if (s.nextTurnPoint) {
-          const nt = s.nextTurnPoint;
-          const ntr = Math.max(5.5, 6.5 * invZ);
+        // Driven trail behind car (muted slate-blue)
+        if (traveledPts.length >= 2) {
           ctx.beginPath();
-          ctx.arc(nt.x, nt.z, ntr, 0, Math.PI * 2);
+          ctx.moveTo(traveledPts[0].x, traveledPts[0].z);
+          for (let i = 1; i < traveledPts.length; i++) {
+            ctx.lineTo(traveledPts[i].x, traveledPts[i].z);
+          }
+          ctx.lineWidth = Math.max(5.8, 5.6 * invZ);
+          ctx.strokeStyle = isDark ? 'rgba(71, 85, 105, 0.55)' : 'rgba(100, 116, 139, 0.42)';
+          ctx.stroke();
+
+          ctx.lineWidth = Math.max(3.4, 3.2 * invZ);
+          ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.65)' : 'rgba(148, 163, 184, 0.78)';
+          ctx.stroke();
+        }
+
+        // Remaining active GPS route ribbon ahead
+        if (remainingPts.length >= 2) {
+          ctx.beginPath();
+          ctx.moveTo(remainingPts[0].x, remainingPts[0].z);
+          for (let i = 1; i < remainingPts.length; i++) {
+            ctx.lineTo(remainingPts[i].x, remainingPts[i].z);
+          }
+
+          // Outer casing for crisp separation from asphalt & highways
+          ctx.lineWidth = Math.max(7.2, 7.0 * invZ);
+          ctx.strokeStyle = isDark ? '#0B3A75' : '#1557B0';
+          ctx.stroke();
+
+          // Inner glowing GPS route line
+          ctx.lineWidth = Math.max(4.4, 4.2 * invZ);
+          ctx.strokeStyle = isDark ? '#669DF6' : '#1A73E8';
+          ctx.stroke();
+
+          // Directional chevrons strictly along remaining path ahead
+          const stepEvery = 52 * invZ;
+          let accum = stepEvery * 0.5;
+          ctx.strokeStyle = isDark ? '#E8F0FE' : '#FFFFFF';
+          ctx.lineWidth = Math.max(1.3, 1.45 * invZ);
+          const chevSize = Math.max(2.6, 2.8 * invZ);
+
+          for (let i = 0; i < remainingPts.length - 1; i++) {
+            const ax = remainingPts[i].x;
+            const az = remainingPts[i].z;
+            const bx = remainingPts[i + 1].x;
+            const bz = remainingPts[i + 1].z;
+            const dx = bx - ax;
+            const dz = bz - az;
+            const segLen = Math.hypot(dx, dz);
+            if (segLen < 1) continue;
+            const ux = dx / segLen;
+            const uz = dz / segLen;
+            let pos = accum;
+            while (pos <= segLen) {
+              const cx = ax + ux * pos;
+              const cz = az + uz * pos;
+              if (cx >= viewMinX && cx <= viewMaxX && cz >= viewMinZ && cz <= viewMaxZ) {
+                const ang = Math.atan2(uz, ux);
+                ctx.save();
+                ctx.translate(cx, cz);
+                ctx.rotate(ang);
+                ctx.beginPath();
+                ctx.moveTo(-chevSize * 0.65, -chevSize * 0.75);
+                ctx.lineTo(chevSize * 0.55, 0);
+                ctx.lineTo(-chevSize * 0.65, chevSize * 0.75);
+                ctx.stroke();
+                ctx.restore();
+              }
+              pos += stepEvery;
+            }
+            accum = pos - segLen;
+          }
+        }
+
+        // Next upcoming maneuver junction marker + outgoing directional turn arrow
+        if (s.nextTurnStep) {
+          const nt = s.nextTurnStep;
+          const ntr = Math.max(6.8, 7.8 * invZ);
+          ctx.save();
+          ctx.translate(nt.x, nt.z);
+
+          ctx.beginPath();
+          ctx.arc(0, 0, ntr, 0, Math.PI * 2);
           ctx.fillStyle = '#F59E0B';
           ctx.fill();
           ctx.lineWidth = Math.max(2.0, 2.2 * invZ);
           ctx.strokeStyle = '#FFFFFF';
           ctx.stroke();
+
+          if (nt.outgoingAngleRad !== undefined) {
+            ctx.rotate(nt.outgoingAngleRad);
+            const ar = ntr * 0.52;
+            ctx.beginPath();
+            ctx.moveTo(-ar * 0.75, 0);
+            ctx.lineTo(ar * 0.7, 0);
+            ctx.moveTo(ar * 0.15, -ar * 0.55);
+            ctx.lineTo(ar * 0.78, 0);
+            ctx.lineTo(ar * 0.15, ar * 0.55);
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = Math.max(1.8, 2.0 * invZ);
+            ctx.stroke();
+          }
+          ctx.restore();
         }
         ctx.restore();
       }
@@ -1410,7 +1613,12 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     const sy = clientY - rect.top;
     const s = stateRef.current;
     const cam = camRef.current;
-    const centerYOffset = s.followCar && s.headingUp ? rect.height * 0.56 : rect.height * 0.5;
+    const centerYOffset =
+      s.followCar && s.headingUp
+        ? s.activeRoute
+          ? rect.height * 0.62
+          : rect.height * 0.57
+        : rect.height * 0.5;
 
     const dx = sx - rect.width / 2;
     const dy = sy - centerYOffset;
@@ -1438,7 +1646,12 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       const sx = clientX - rect.left;
       const sy = clientY - rect.top;
       const s = stateRef.current;
-      const centerYOffset = s.followCar && s.headingUp ? rect.height * 0.56 : rect.height * 0.5;
+      const centerYOffset =
+        s.followCar && s.headingUp
+          ? s.activeRoute
+            ? rect.height * 0.62
+            : rect.height * 0.57
+          : rect.height * 0.5;
       const dx = sx - rect.width / 2;
       const dy = sy - centerYOffset;
       const cos = Math.cos(-cam.rotationRad);
@@ -1500,6 +1713,9 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       }
 
       if (g.lastPinchDist && g.lastPinchDist > 0) {
+        if (stateRef.current.followCar && stateRef.current.headingUp) {
+          manualDriveZoomRef.current = true;
+        }
         const scale = dist / g.lastPinchDist;
         zoomAtScreenPoint(mid.x, mid.y, camRef.current.zoom * scale);
       }
@@ -1574,6 +1790,9 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             flyTargetRef.current = { x: world.x, z: world.z, zoom: nextZoom };
           } else {
             flyTargetRef.current = null;
+            if (stateRef.current.headingUp) {
+              manualDriveZoomRef.current = true;
+            }
             camRef.current.zoom = nextZoom;
           }
         } else {
@@ -1641,6 +1860,9 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     flyTargetRef.current = null;
     followZoomTargetRef.current = null;
+    if (stateRef.current.followCar && stateRef.current.headingUp) {
+      manualDriveZoomRef.current = true;
+    }
     const factor = e.deltaY < 0 ? 1.16 : 0.86;
     zoomAtScreenPoint(e.clientX, e.clientY, camRef.current.zoom * factor);
   };

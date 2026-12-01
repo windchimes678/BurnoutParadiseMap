@@ -11562,6 +11562,42 @@ var ArrowUp = createLucideIcon("arrow-up", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var CarFront = createLucideIcon("car-front", [
+	["path", {
+		d: "m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8",
+		key: "1imjwt"
+	}],
+	["path", {
+		d: "M7 14h.01",
+		key: "1qa3f1"
+	}],
+	["path", {
+		d: "M17 14h.01",
+		key: "7oqj8z"
+	}],
+	["rect", {
+		width: "18",
+		height: "8",
+		x: "3",
+		y: "10",
+		rx: "2",
+		key: "a7itu8"
+	}],
+	["path", {
+		d: "M5 18v2",
+		key: "ppbyun"
+	}],
+	["path", {
+		d: "M19 18v2",
+		key: "gy7782"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var ChevronDown = createLucideIcon("chevron-down", [["path", {
 	d: "m6 9 6 6 6-6",
 	key: "qrunsl"
@@ -11669,6 +11705,30 @@ var Flag = createLucideIcon("flag", [["path", {
 	d: "M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528",
 	key: "1jaruq"
 }]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Fuel = createLucideIcon("fuel", [
+	["path", {
+		d: "M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0v-6.998a2 2 0 0 0-.59-1.42L18 5",
+		key: "1wtuz0"
+	}],
+	["path", {
+		d: "M14 21V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v16",
+		key: "e09ifn"
+	}],
+	["path", {
+		d: "M2 21h13",
+		key: "1x0fut"
+	}],
+	["path", {
+		d: "M3 9h11",
+		key: "1p7c0w"
+	}]
+]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -11814,6 +11874,26 @@ var Maximize2 = createLucideIcon("maximize-2", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Merge = createLucideIcon("merge", [
+	["path", {
+		d: "m8 6 4-4 4 4",
+		key: "ybng9g"
+	}],
+	["path", {
+		d: "M12 2v10.3a4 4 0 0 1-1.172 2.872L4 22",
+		key: "1hyw0i"
+	}],
+	["path", {
+		d: "m20 22-5-5",
+		key: "1m27yz"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Minus = createLucideIcon("minus", [["path", {
 	d: "M5 12h14",
 	key: "1ays0h"
@@ -11827,6 +11907,32 @@ var Minus = createLucideIcon("minus", [["path", {
 var Moon = createLucideIcon("moon", [["path", {
 	d: "M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401",
 	key: "kfwtm"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var MoveUpLeft = createLucideIcon("move-up-left", [["path", {
+	d: "M5 11V5H11",
+	key: "3q78g9"
+}], ["path", {
+	d: "M5 5L19 19",
+	key: "5zm2fv"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var MoveUpRight = createLucideIcon("move-up-right", [["path", {
+	d: "M13 5H19V11",
+	key: "1n1gyv"
+}], ["path", {
+	d: "M19 5L5 19",
+	key: "72u4yj"
 }]]);
 /**
 * @license lucide-react v0.546.0 - ISC
@@ -11848,6 +11954,26 @@ var Navigation = createLucideIcon("navigation", [["polygon", {
 	points: "3 11 22 2 13 21 11 13 3 11",
 	key: "1ltx0t"
 }]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Paintbrush = createLucideIcon("paintbrush", [
+	["path", {
+		d: "m14.622 17.897-10.68-2.913",
+		key: "vj2p1u"
+	}],
+	["path", {
+		d: "M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z",
+		key: "18tc5c"
+	}],
+	["path", {
+		d: "M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15",
+		key: "ytzfxy"
+	}]
+]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -11913,6 +12039,30 @@ var Search = createLucideIcon("search", [["path", {
 	r: "8",
 	key: "4ej97u"
 }]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Split = createLucideIcon("split", [
+	["path", {
+		d: "M16 3h5v5",
+		key: "1806ms"
+	}],
+	["path", {
+		d: "M8 3H3v5",
+		key: "15dfkv"
+	}],
+	["path", {
+		d: "M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3",
+		key: "1qrqzj"
+	}],
+	["path", {
+		d: "m15 9 6-6",
+		key: "ko1vev"
+	}]
+]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -11997,12 +12147,78 @@ var Unplug = createLucideIcon("unplug", [
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Volume2 = createLucideIcon("volume-2", [
+	["path", {
+		d: "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z",
+		key: "uqj9uw"
+	}],
+	["path", {
+		d: "M16 9a5 5 0 0 1 0 6",
+		key: "1q6k2b"
+	}],
+	["path", {
+		d: "M19.364 18.364a9 9 0 0 0 0-12.728",
+		key: "ijwkga"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var VolumeX = createLucideIcon("volume-x", [
+	["path", {
+		d: "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z",
+		key: "uqj9uw"
+	}],
+	["line", {
+		x1: "22",
+		x2: "16",
+		y1: "9",
+		y2: "15",
+		key: "1ewh16"
+	}],
+	["line", {
+		x1: "16",
+		x2: "22",
+		y1: "9",
+		y2: "15",
+		key: "5ykzw1"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Wrench = createLucideIcon("wrench", [["path", {
+	d: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z",
+	key: "1ngwbx"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var X = createLucideIcon("x", [["path", {
 	d: "M18 6 6 18",
 	key: "1bl5f8"
 }], ["path", {
 	d: "m6 6 12 12",
 	key: "d8bk6v"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Zap = createLucideIcon("zap", [["path", {
+	d: "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z",
+	key: "1xq2db"
 }]]);
 // src/data/paradiseBasemap.ts
 var import_client = require_client();
@@ -130137,6 +130353,7 @@ var spatialGrid = /* @__PURE__ */ new Map();
 			spatialGrid.set(key, bucket);
 		}
 		bucket.push({
+			idx: i,
 			cx,
 			cz,
 			y,
@@ -130146,6 +130363,43 @@ var spatialGrid = /* @__PURE__ */ new Map();
 		});
 	}
 })();
+function ptSegDistSq(px, pz, ax, az, bx, bz) {
+	const dx = bx - ax;
+	const dz = bz - az;
+	const len2 = dx * dx + dz * dz;
+	if (len2 < 1e-6) {
+		const ex = px - ax;
+		const ez = pz - az;
+		return ex * ex + ez * ez;
+	}
+	const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
+	const rx = px - (ax + t * dx);
+	const rz = pz - (az + t * dz);
+	return rx * rx + rz * rz;
+}
+function distanceToRoadQuad(px, pz, quadIdx) {
+	const o = quadIdx * 11;
+	let pos = 0;
+	let neg = 0;
+	for (let i = 0; i < 4; i++) {
+		const j = i + 1 & 3;
+		const xi = ROAD_SECTION_DATA[o + i * 2];
+		const zi = ROAD_SECTION_DATA[o + i * 2 + 1];
+		const xj = ROAD_SECTION_DATA[o + j * 2];
+		const zj = ROAD_SECTION_DATA[o + j * 2 + 1];
+		const cross = (xj - xi) * (pz - zi) - (zj - zi) * (px - xi);
+		if (cross > 0) pos++;
+		else if (cross < 0) neg++;
+	}
+	if (pos === 0 || neg === 0) return 0;
+	let minSq = 1e400;
+	for (let i = 0; i < 4; i++) {
+		const j = i + 1 & 3;
+		const dSq = ptSegDistSq(px, pz, ROAD_SECTION_DATA[o + i * 2], ROAD_SECTION_DATA[o + i * 2 + 1], ROAD_SECTION_DATA[o + j * 2], ROAD_SECTION_DATA[o + j * 2 + 1]);
+		if (dSq < minSq) minSq = dSq;
+	}
+	return Math.sqrt(minSq);
+}
 function resolveDistrictAt(x, z) {
 	for (const d of DISTRICTS) {
 		const poly = d.polygon;
@@ -130187,11 +130441,12 @@ function findBestInRadius(gx, gz, x, z, y, radius) {
 		if (!list) continue;
 		for (let k = 0; k < list.length; k++) {
 			const entry = list[k];
-			const d2d = Math.hypot(entry.cx - x, entry.cz - z);
-			const score = d2d + (typeof y === "number" ? Math.abs(entry.y - y) * 2.5 : 0);
+			const quadDist = distanceToRoadQuad(x, z, entry.idx);
+			const centroidDist = Math.hypot(entry.cx - x, entry.cz - z);
+			const score = quadDist + (typeof y === "number" ? Math.abs(entry.y - y) * 9 : 0) + centroidDist * .04;
 			if (score < bestScore) {
 				bestScore = score;
-				bestDist2D = d2d;
+				bestDist2D = quadDist;
 				bestEntry = entry;
 			}
 		}
@@ -130205,9 +130460,9 @@ function lookupRoadAt(x, z, y) {
 	const gx = Math.floor(x / CELL_SIZE);
 	const gz = Math.floor(z / CELL_SIZE);
 	let match = findBestInRadius(gx, gz, x, z, y, 1);
-	if (!match || match.dist2D >= 180) {
+	if (!match || match.dist2D >= 80) {
 		const wide = findBestInRadius(gx, gz, x, z, y, 3);
-		if (wide && (!match || wide.dist2D < match.dist2D)) match = wide;
+		if (wide && (!match || wide.dist2D + .01 < match.dist2D)) match = wide;
 	}
 	const districtId = resolveDistrictAt(x, z);
 	const districtName = DISTRICT_LABELS[districtId];
@@ -130245,1087 +130500,6 @@ function formatCardinalHeading(deg) {
 	const norm = (deg % 360 + 360) % 360;
 	return dirs[Math.round(norm / 45) % 8];
 }
-// src/utils/routePlanner.ts
-var CLS_LIST$1 = [
-	"street",
-	"arterial",
-	"highway",
-	"shortcut",
-	"car_park",
-	"offroad"
-];
-var CLASS_COST_FACTOR = {
-	highway: 1,
-	arterial: 1.22,
-	shortcut: 1.32,
-	street: 1.42,
-	offroad: 2.1,
-	car_park: 2.3
-};
-var CLASS_SPEED_MPS = {
-	highway: 58,
-	arterial: 46,
-	shortcut: 40,
-	street: 36,
-	offroad: 26,
-	car_park: 18
-};
-var SNAP_CELL_SIZE = 140;
-var cachedGraph = null;
-function ptSegDistSq(px, pz, ax, az, bx, bz) {
-	const dx = bx - ax;
-	const dz = bz - az;
-	const len2 = dx * dx + dz * dz;
-	if (len2 < 1e-6) {
-		const ex = px - ax;
-		const ez = pz - az;
-		return ex * ex + ez * ez;
-	}
-	const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
-	const rx = px - (ax + t * dx);
-	const rz = pz - (az + t * dz);
-	return rx * rx + rz * rz;
-}
-function segSegDist(ax, az, bx, bz, cx, cz, dx, dz) {
-	const d2 = Math.min(ptSegDistSq(ax, az, cx, cz, dx, dz), ptSegDistSq(bx, bz, cx, cz, dx, dz), ptSegDistSq(cx, cz, ax, az, bx, bz), ptSegDistSq(dx, dz, ax, az, bx, bz));
-	return Math.sqrt(d2);
-}
-function resolveSectionStreetName(streetRef, cls) {
-	if (streetRef >= 0 && streetRef < STREET_NAMES.length) return STREET_NAMES[streetRef];
-	if (streetRef >= 15e3 && JUNCTION_STREETS[streetRef]) return JUNCTION_STREETS[streetRef];
-	if (cls === "car_park") return "Car Park";
-	if (cls === "offroad") return "Off-Road Track";
-	if (cls === "shortcut") return "Shortcut";
-	return "Road";
-}
-function getRoadGraph() {
-	if (cachedGraph) return cachedGraph;
-	const cx = new Float32Array(ROAD_SECTION_COUNT);
-	const cy = new Float32Array(ROAD_SECTION_COUNT);
-	const cz = new Float32Array(ROAD_SECTION_COUNT);
-	const cls = new Array(ROAD_SECTION_COUNT);
-	const streetRef = new Int32Array(ROAD_SECTION_COUNT);
-	const adj = Array.from({ length: ROAD_SECTION_COUNT }, () => []);
-	const snapGrid = /* @__PURE__ */ new Map();
-	const portalGrid = /* @__PURE__ */ new Map();
-	const PORTAL_CELL = 40;
-	for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
-		const o = i * 11;
-		const x0 = ROAD_SECTION_DATA[o];
-		const z0 = ROAD_SECTION_DATA[o + 1];
-		const x1 = ROAD_SECTION_DATA[o + 2];
-		const z1 = ROAD_SECTION_DATA[o + 3];
-		const x2 = ROAD_SECTION_DATA[o + 4];
-		const z2 = ROAD_SECTION_DATA[o + 5];
-		const x3 = ROAD_SECTION_DATA[o + 6];
-		const z3 = ROAD_SECTION_DATA[o + 7];
-		const y = ROAD_SECTION_DATA[o + 8];
-		const meta = ROAD_SECTION_DATA[o + 9];
-		const seam = meta & 15;
-		const roadCls = CLS_LIST$1[meta >> 4 & 7] ?? "street";
-		cx[i] = (x0 + x1 + x2 + x3) * .25;
-		cy[i] = y;
-		cz[i] = (z0 + z1 + z2 + z3) * .25;
-		cls[i] = roadCls;
-		streetRef[i] = ROAD_SECTION_DATA[o + 10];
-		const sKey = `${Math.floor(cx[i] / SNAP_CELL_SIZE)},${Math.floor(cz[i] / SNAP_CELL_SIZE)}`;
-		let sBucket = snapGrid.get(sKey);
-		if (!sBucket) {
-			sBucket = [];
-			snapGrid.set(sKey, sBucket);
-		}
-		sBucket.push(i);
-		const vx = [
-			x0,
-			x1,
-			x2,
-			x3
-		];
-		const vz = [
-			z0,
-			z1,
-			z2,
-			z3
-		];
-		for (let k = 0; k < 4; k++) {
-			if ((seam & 1 << k) === 0) continue;
-			const nk = k + 1 & 3;
-			const ax = vx[k];
-			const az = vz[k];
-			const bx = vx[nk];
-			const bz = vz[nk];
-			const mx = (ax + bx) * .5;
-			const mz = (az + bz) * .5;
-			const gx = Math.floor(mx / PORTAL_CELL);
-			const gz = Math.floor(mz / PORTAL_CELL);
-			for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
-				const list = portalGrid.get(`${gx + dx},${gz + dz}`);
-				if (!list) continue;
-				for (let p = 0; p < list.length; p++) {
-					const other = list[p];
-					if (other.i === i) continue;
-					if (Math.abs(other.y - y) > 15) continue;
-					if (segSegDist(ax, az, bx, bz, other.ax, other.az, other.bx, other.bz) < 3) {
-						const j = other.i;
-						if (adj[i].some((e) => e.to === j)) continue;
-						const emx = (mx + other.mx) * .5;
-						const emz = (mz + other.mz) * .5;
-						const distM = Math.hypot(emx - cx[i], emz - cz[i]) + Math.hypot(cx[j] - emx, cz[j] - emz);
-						const avgFactor = (CLASS_COST_FACTOR[roadCls] + CLASS_COST_FACTOR[cls[j]]) * .5;
-						const avgSpeed = (CLASS_SPEED_MPS[roadCls] + CLASS_SPEED_MPS[cls[j]]) * .5;
-						const cost = distM * avgFactor;
-						const timeSec = distM / avgSpeed;
-						adj[i].push({
-							to: j,
-							mx: emx,
-							mz: emz,
-							distM,
-							cost,
-							timeSec
-						});
-						adj[j].push({
-							to: i,
-							mx: emx,
-							mz: emz,
-							distM,
-							cost,
-							timeSec
-						});
-					}
-				}
-			}
-			const pKey = `${gx},${gz}`;
-			let pBucket = portalGrid.get(pKey);
-			if (!pBucket) {
-				pBucket = [];
-				portalGrid.set(pKey, pBucket);
-			}
-			pBucket.push({
-				i,
-				ax,
-				az,
-				bx,
-				bz,
-				mx,
-				mz,
-				y
-			});
-		}
-	}
-	const visited = new Uint8Array(ROAD_SECTION_COUNT);
-	let bestComp = [];
-	for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
-		if (visited[i]) continue;
-		const q = [i];
-		visited[i] = 1;
-		let h = 0;
-		while (h < q.length) {
-			const edges = adj[q[h++]];
-			for (let e = 0; e < edges.length; e++) {
-				const v = edges[e].to;
-				if (!visited[v]) {
-					visited[v] = 1;
-					q.push(v);
-				}
-			}
-		}
-		if (q.length > bestComp.length) bestComp = q;
-	}
-	const inMainComp = new Uint8Array(ROAD_SECTION_COUNT);
-	for (let k = 0; k < bestComp.length; k++) inMainComp[bestComp[k]] = 1;
-	cachedGraph = {
-		cx,
-		cy,
-		cz,
-		cls,
-		streetRef,
-		inMainComp,
-		adj,
-		snapGrid
-	};
-	return cachedGraph;
-}
-function snapToRoadNode(graph, x, z, y, requireMainComp = true) {
-	const gx = Math.floor(x / SNAP_CELL_SIZE);
-	const gz = Math.floor(z / SNAP_CELL_SIZE);
-	let bestNode = -1;
-	let bestScore = 1e400;
-	for (const radius of [
-		2,
-		5,
-		10
-	]) {
-		for (let dx = -radius; dx <= radius; dx++) for (let dz = -radius; dz <= radius; dz++) {
-			const bucket = graph.snapGrid.get(`${gx + dx},${gz + dz}`);
-			if (!bucket) continue;
-			for (let k = 0; k < bucket.length; k++) {
-				const idx = bucket[k];
-				if (requireMainComp && !graph.inMainComp[idx]) continue;
-				const score = Math.hypot(graph.cx[idx] - x, graph.cz[idx] - z) + (typeof y === "number" ? Math.abs(graph.cy[idx] - y) * 2.2 : 0);
-				if (score < bestScore) {
-					bestScore = score;
-					bestNode = idx;
-				}
-			}
-		}
-		if (bestNode !== -1 && bestScore < radius * SNAP_CELL_SIZE) break;
-	}
-	if (bestNode !== -1) return bestNode;
-	for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
-		if (requireMainComp && !graph.inMainComp[i]) continue;
-		const score = Math.hypot(graph.cx[i] - x, graph.cz[i] - z) + (typeof y === "number" ? Math.abs(graph.cy[i] - y) * 2.2 : 0);
-		if (score < bestScore) {
-			bestScore = score;
-			bestNode = i;
-		}
-	}
-	return bestNode;
-}
-var MinHeap = class {
-	constructor() {
-		this.nodes = [];
-		this.scores = [];
-	}
-	get size() {
-		return this.nodes.length;
-	}
-	push(node, fScore) {
-		this.nodes.push(node);
-		this.scores.push(fScore);
-		let idx = this.nodes.length - 1;
-		while (idx > 0) {
-			const parent = idx - 1 >> 1;
-			if (this.scores[parent] <= this.scores[idx]) break;
-			this.swap(idx, parent);
-			idx = parent;
-		}
-	}
-	pop() {
-		const top = this.nodes[0];
-		const lastNode = this.nodes.pop();
-		const lastScore = this.scores.pop();
-		if (this.nodes.length > 0) {
-			this.nodes[0] = lastNode;
-			this.scores[0] = lastScore;
-			let idx = 0;
-			const len = this.nodes.length;
-			while (true) {
-				const left = idx * 2 + 1;
-				const right = left + 1;
-				let smallest = idx;
-				if (left < len && this.scores[left] < this.scores[smallest]) smallest = left;
-				if (right < len && this.scores[right] < this.scores[smallest]) smallest = right;
-				if (smallest === idx) break;
-				this.swap(idx, smallest);
-				idx = smallest;
-			}
-		}
-		return top;
-	}
-	swap(a, b) {
-		const tn = this.nodes[a];
-		this.nodes[a] = this.nodes[b];
-		this.nodes[b] = tn;
-		const ts = this.scores[a];
-		this.scores[a] = this.scores[b];
-		this.scores[b] = ts;
-	}
-};
-function simplifyPolyline(pts, toleranceM) {
-	if (pts.length <= 2) return pts;
-	const out = [pts[0]];
-	let anchor = pts[0];
-	for (let i = 1; i < pts.length - 1; i++) {
-		const curr = pts[i];
-		const next = pts[i + 1];
-		if (ptSegDistSq(curr.x, curr.z, anchor.x, anchor.z, next.x, next.z) > toleranceM * toleranceM) {
-			out.push(curr);
-			anchor = curr;
-		}
-	}
-	out.push(pts[pts.length - 1]);
-	return out;
-}
-function classifyTurn(angleDeg) {
-	const abs = Math.abs(angleDeg);
-	if (abs < 24) return "straight";
-	if (abs > 142) return "uturn";
-	if (angleDeg < 0) {
-		if (abs < 52) return "slight_left";
-		if (abs > 118) return "sharp_left";
-		return "left";
-	}
-	if (abs < 52) return "slight_right";
-	if (abs > 118) return "sharp_right";
-	return "right";
-}
-function formatManeuverVerb(type, street) {
-	const hasNamedStreet = street && street !== "Road";
-	const onto = hasNamedStreet ? ` onto ${street}` : "";
-	const on = hasNamedStreet ? ` on ${street}` : "";
-	switch (type) {
-		case "slight_left": return `Keep left${onto}`;
-		case "left": return `Turn left${onto}`;
-		case "sharp_left": return `Sharp left${onto}`;
-		case "slight_right": return `Keep right${onto}`;
-		case "right": return `Turn right${onto}`;
-		case "sharp_right": return `Sharp right${onto}`;
-		case "uturn": return `Make a U-turn${onto}`;
-		case "arrive": return `Arrive at ${street}`;
-		default: return `Continue${on}`;
-	}
-}
-function buildRouteSteps(graph, pts, destination) {
-	const steps = [];
-	const cumDist = [0];
-	for (let i = 1; i < pts.length; i++) cumDist.push(cumDist[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
-	let lastStepDist = -100;
-	let lastStreet = "";
-	for (let i = 1; i < pts.length - 1; i++) {
-		const prev = pts[i - 1];
-		const curr = pts[i];
-		const next = pts[i + 1];
-		const v1x = curr.x - prev.x;
-		const v1z = curr.z - prev.z;
-		const v2x = next.x - curr.x;
-		const v2z = next.z - curr.z;
-		const len1 = Math.hypot(v1x, v1z);
-		const len2 = Math.hypot(v2x, v2z);
-		if (len1 < 6 || len2 < 6) continue;
-		const cross = (v1x * v2z - v1z * v2x) / (len1 * len2);
-		const dot = (v1x * v2x + v1z * v2z) / (len1 * len2);
-		const type = classifyTurn(Math.atan2(cross, dot) * 180 / Math.PI);
-		const lookIdx = Math.min(i + 1, pts.length - 1);
-		const refNode = pts[lookIdx].nodeIdx >= 0 ? pts[lookIdx].nodeIdx : curr.nodeIdx;
-		const street = refNode >= 0 ? resolveSectionStreetName(graph.streetRef[refNode], graph.cls[refNode]) : "Road";
-		const dist = cumDist[i];
-		const streetChanged = street !== "Road" && street !== lastStreet;
-		const isHighwayChange = refNode >= 0 && graph.cls[refNode] === "highway" && streetChanged && street.startsWith("I-88");
-		const isMajorTurn = type === "left" || type === "right" || type === "sharp_left" || type === "sharp_right" || type === "uturn";
-		if (isMajorTurn || (type === "slight_left" || type === "slight_right") && streetChanged || isHighwayChange) {
-			if (dist - lastStepDist < 42 && !isMajorTurn) continue;
-			if (dist - lastStepDist < 28 && steps.length > 0) continue;
-			const labelType = type === "straight" ? "straight" : type;
-			steps.push({
-				type: labelType,
-				instruction: formatManeuverVerb(labelType, street),
-				streetName: street === "Road" ? "Local Road" : street,
-				x: curr.x,
-				z: curr.z,
-				distanceFromStartM: dist
-			});
-			lastStepDist = dist;
-			lastStreet = street;
-		}
-	}
-	const totalDist = cumDist[cumDist.length - 1] ?? 0;
-	steps.push({
-		type: "arrive",
-		instruction: `Arrive at ${destination.name}`,
-		streetName: destination.name,
-		x: destination.x,
-		z: destination.z,
-		distanceFromStartM: totalDist
-	});
-	return steps;
-}
-function findFastestRoute(startX, startZ, startY, destination) {
-	const graph = getRoadGraph();
-	const startNode = snapToRoadNode(graph, startX, startZ, startY, true);
-	const goalNode = snapToRoadNode(graph, destination.x, destination.z, destination.y, true);
-	if (startNode === -1 || goalNode === -1) return null;
-	const gScore = new Float64Array(ROAD_SECTION_COUNT).fill(1e400);
-	const cameFrom = new Int32Array(ROAD_SECTION_COUNT).fill(-1);
-	const closed = new Uint8Array(ROAD_SECTION_COUNT);
-	const goalX = graph.cx[goalNode];
-	const goalZ = graph.cz[goalNode];
-	gScore[startNode] = 0;
-	const open = new MinHeap();
-	open.push(startNode, Math.hypot(goalX - graph.cx[startNode], goalZ - graph.cz[startNode]));
-	let found = false;
-	while (open.size > 0) {
-		const curr = open.pop();
-		if (curr === goalNode) {
-			found = true;
-			break;
-		}
-		if (closed[curr]) continue;
-		closed[curr] = 1;
-		const edges = graph.adj[curr];
-		const currG = gScore[curr];
-		for (let i = 0; i < edges.length; i++) {
-			const e = edges[i];
-			if (closed[e.to]) continue;
-			const tentativeG = currG + e.cost;
-			if (tentativeG < gScore[e.to]) {
-				cameFrom[e.to] = curr;
-				gScore[e.to] = tentativeG;
-				const h = Math.hypot(goalX - graph.cx[e.to], goalZ - graph.cz[e.to]);
-				open.push(e.to, tentativeG + h);
-			}
-		}
-	}
-	if (!found) return null;
-	const nodeChain = [];
-	let trace = goalNode;
-	while (trace !== -1) {
-		nodeChain.push(trace);
-		if (trace === startNode) break;
-		trace = cameFrom[trace];
-	}
-	nodeChain.reverse();
-	const rawPoints = [];
-	const startSnapX = graph.cx[startNode];
-	const startSnapZ = graph.cz[startNode];
-	const endSnapX = graph.cx[goalNode];
-	const endSnapZ = graph.cz[goalNode];
-	if (Math.hypot(startX - startSnapX, startZ - startSnapZ) < 60) rawPoints.push({
-		x: startX,
-		z: startZ,
-		nodeIdx: startNode
-	});
-	else {
-		rawPoints.push({
-			x: startX,
-			z: startZ,
-			nodeIdx: startNode
-		});
-		rawPoints.push({
-			x: startSnapX,
-			z: startSnapZ,
-			nodeIdx: startNode
-		});
-	}
-	let estTimeSec = 0;
-	for (let i = 0; i < nodeChain.length - 1; i++) {
-		const u = nodeChain[i];
-		const v = nodeChain[i + 1];
-		const edge = graph.adj[u].find((e) => e.to === v);
-		if (edge) {
-			rawPoints.push({
-				x: edge.mx,
-				z: edge.mz,
-				nodeIdx: v
-			});
-			estTimeSec += edge.timeSec;
-		} else rawPoints.push({
-			x: graph.cx[v],
-			z: graph.cz[v],
-			nodeIdx: v
-		});
-	}
-	if (Math.hypot(destination.x - endSnapX, destination.z - endSnapZ) > 12) rawPoints.push({
-		x: endSnapX,
-		z: endSnapZ,
-		nodeIdx: goalNode
-	});
-	rawPoints.push({
-		x: destination.x,
-		z: destination.z,
-		nodeIdx: goalNode
-	});
-	const simplified = simplifyPolyline(rawPoints, 2.2);
-	let totalDistanceM = 0;
-	for (let i = 1; i < simplified.length; i++) totalDistanceM += Math.hypot(simplified[i].x - simplified[i - 1].x, simplified[i].z - simplified[i - 1].z);
-	if (estTimeSec <= 0) estTimeSec = totalDistanceM / 42;
-	const steps = buildRouteSteps(graph, simplified, destination);
-	return {
-		points: simplified.map(({ x, z }) => ({
-			x,
-			z
-		})),
-		totalDistanceM,
-		estimatedSeconds: Math.max(1, Math.round(estTimeSec)),
-		steps,
-		destination,
-		snappedStart: {
-			x: startSnapX,
-			z: startSnapZ
-		},
-		snappedEnd: {
-			x: endSnapX,
-			z: endSnapZ
-		}
-	};
-}
-function computeRouteProgress(route, carX, carZ, speedMps) {
-	const pts = route.points;
-	const distToDest = Math.hypot(route.destination.x - carX, route.destination.z - carZ);
-	const arrived = distToDest <= 38;
-	if (pts.length < 2) {
-		const lastStep = route.steps[route.steps.length - 1];
-		return {
-			remainingDistanceM: distToDest,
-			estimatedSeconds: Math.round(distToDest / Math.max(speedMps, 42)),
-			distanceToNextStepM: distToDest,
-			nextStep: lastStep,
-			distanceToRouteM: distToDest,
-			arrived
-		};
-	}
-	let bestDistSq = 1e400;
-	let traveledM = 0;
-	let runningM = 0;
-	for (let i = 0; i < pts.length - 1; i++) {
-		const ax = pts[i].x;
-		const az = pts[i].z;
-		const bx = pts[i + 1].x;
-		const bz = pts[i + 1].z;
-		const dx = bx - ax;
-		const dz = bz - az;
-		const segLenSq = dx * dx + dz * dz;
-		const segLen = Math.sqrt(segLenSq);
-		const t = segLenSq > 1e-6 ? Math.max(0, Math.min(1, ((carX - ax) * dx + (carZ - az) * dz) / segLenSq)) : 0;
-		const px = ax + t * dx;
-		const pz = az + t * dz;
-		const dSq = (carX - px) * (carX - px) + (carZ - pz) * (carZ - pz);
-		if (dSq < bestDistSq) {
-			bestDistSq = dSq;
-			traveledM = runningM + t * segLen;
-		}
-		runningM += segLen;
-	}
-	const remainingDistanceM = Math.max(0, route.totalDistanceM - traveledM);
-	const ratio = route.totalDistanceM > 1 ? remainingDistanceM / route.totalDistanceM : 0;
-	const paceMps = speedMps > 12 ? speedMps * .8 + 8.4 : 42;
-	const estimatedSeconds = arrived ? 0 : Math.max(1, Math.round(Math.min(route.estimatedSeconds * ratio * 1.15, remainingDistanceM / paceMps)));
-	let nextStep = route.steps[route.steps.length - 1];
-	for (let i = 0; i < route.steps.length; i++) if (route.steps[i].distanceFromStartM > traveledM + 14) {
-		nextStep = route.steps[i];
-		break;
-	}
-	return {
-		remainingDistanceM,
-		estimatedSeconds,
-		distanceToNextStepM: arrived ? 0 : Math.max(0, nextStep.distanceFromStartM - traveledM),
-		nextStep,
-		distanceToRouteM: Math.sqrt(bestDistSq),
-		arrived
-	};
-}
-function formatRouteDistance(meters, unit) {
-	if (unit === "mph") {
-		const feet = meters * 3.28084;
-		if (feet < 950) return `${Math.max(10, Math.round(feet / 25) * 25)} ft`;
-		const miles = meters / 1609.344;
-		return miles >= 10 ? `${miles.toFixed(1)} mi` : `${miles.toFixed(2)} mi`;
-	}
-	if (meters < 950) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
-	return `${(meters / 1e3).toFixed(2)} km`;
-}
-function formatEta(seconds) {
-	if (seconds <= 0) return "Arrived";
-	if (seconds < 60) return `${seconds} sec`;
-	const mins = Math.floor(seconds / 60);
-	const secs = seconds % 60;
-	if (mins >= 5 || secs < 15) return `${mins} min`;
-	return `${mins} min ${secs} s`;
-}
-// node_modules/react/cjs/react-jsx-runtime.production.js
-/**
-* @license React
-* react-jsx-runtime.production.js
-*
-* Copyright (c) Meta Platforms, Inc. and affiliates.
-*
-* This source code is licensed under the MIT license found in the
-* LICENSE file in the root directory of this source tree.
-*/
-var require_react_jsx_runtime_production = /* @__PURE__ */ __commonJSMin(((exports) => {
-	var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
-	var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
-	function jsxProd(type, config, maybeKey) {
-		var key = null;
-		void 0 !== maybeKey && (key = "" + maybeKey);
-		void 0 !== config.key && (key = "" + config.key);
-		if ("key" in config) {
-			maybeKey = {};
-			for (var propName in config) "key" !== propName && (maybeKey[propName] = config[propName]);
-		} else maybeKey = config;
-		config = maybeKey.ref;
-		return {
-			$$typeof: REACT_ELEMENT_TYPE,
-			type,
-			key,
-			ref: void 0 !== config ? config : null,
-			props: maybeKey
-		};
-	}
-	exports.Fragment = REACT_FRAGMENT_TYPE;
-	exports.jsx = jsxProd;
-	exports.jsxs = jsxProd;
-}));
-// src/components/LocationSearch.tsx
-var import_jsx_runtime = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
-	module.exports = require_react_jsx_runtime_production();
-})))();
-var FILTER_TABS = [
-	{
-		id: "all",
-		label: "All"
-	},
-	{
-		id: "repair_shop",
-		label: "Repair"
-	},
-	{
-		id: "gas_station",
-		label: "Gas"
-	},
-	{
-		id: "paint_shop",
-		label: "Paint"
-	},
-	{
-		id: "junkyard",
-		label: "Junkyard"
-	},
-	{
-		id: "landmark",
-		label: "Landmarks"
-	}
-];
-var LocationSearch = ({ theme, carPos, unit, onSelect, onRoute }) => {
-	const [query, setQuery] = (0, import_react.useState)("");
-	const [filter, setFilter] = (0, import_react.useState)("all");
-	const [open, setOpen] = (0, import_react.useState)(false);
-	const [activeIndex, setActiveIndex] = (0, import_react.useState)(0);
-	const containerRef = (0, import_react.useRef)(null);
-	const inputRef = (0, import_react.useRef)(null);
-	const catalog = (0, import_react.useMemo)(() => {
-		const items = [];
-		for (const poi of PARADISE_POIS) {
-			const meta = POI_CATEGORY_META[poi.type];
-			const districtLabel = DISTRICT_LABELS[poi.district];
-			items.push({
-				id: `poi_${poi.id}`,
-				kind: "poi",
-				name: poi.name,
-				subtitle: `${meta.label} · ${poi.streetName} · ${districtLabel}`,
-				x: poi.x,
-				z: poi.z,
-				zoom: .5,
-				colorLight: meta.colorLight,
-				colorDark: meta.colorDark,
-				poi,
-				searchKey: `${poi.name} ${meta.label} ${poi.streetName} ${districtLabel} ${poi.hint}`.toLowerCase()
-			});
-		}
-		const seenStreets = /* @__PURE__ */ new Set();
-		for (const anchor of ROAD_LABEL_ANCHORS) {
-			const key = anchor.name.toLowerCase();
-			if (seenStreets.has(key)) continue;
-			seenStreets.add(key);
-			const distName = DISTRICT_LABELS[resolveDistrictAt(anchor.x, anchor.z)];
-			items.push({
-				id: `st_${anchor.name}`,
-				kind: "street",
-				name: anchor.name,
-				subtitle: `Street · ${distName}`,
-				x: anchor.x,
-				z: anchor.z,
-				zoom: .42,
-				colorLight: "#5F6368",
-				colorDark: "#9AA1AD",
-				searchKey: `${anchor.name} street ${distName}`.toLowerCase()
-			});
-		}
-		for (const d of DISTRICTS) items.push({
-			id: `dist_${d.id}`,
-			kind: "district",
-			name: d.name,
-			subtitle: "District",
-			x: d.labelX,
-			z: d.labelZ,
-			zoom: .19,
-			colorLight: "#1A73E8",
-			colorDark: "#8AB4F8",
-			searchKey: `${d.name} district area`.toLowerCase()
-		});
-		return items;
-	}, []);
-	const results = (0, import_react.useMemo)(() => {
-		const q = query.trim().toLowerCase();
-		const pool = filter === "all" ? catalog : catalog.filter((item) => item.kind === "poi" && item.poi?.type === filter);
-		if (!q) return (filter === "all" ? pool.filter((item) => item.kind === "poi") : pool).map((item) => ({
-			item,
-			distM: Math.hypot(item.x - carPos.x, item.z - carPos.z)
-		})).sort((a, b) => a.distM - b.distM).slice(0, 12);
-		const tokens = q.split(/\s+/).filter(Boolean);
-		const scored = [];
-		for (const item of pool) {
-			const nameLow = item.name.toLowerCase();
-			if (!tokens.every((t) => item.searchKey.includes(t))) continue;
-			let score = 0;
-			if (nameLow === q) score += 100;
-			else if (nameLow.startsWith(q)) score += 60;
-			else if (nameLow.includes(q)) score += 35;
-			if (item.kind === "poi") score += item.poi?.type === "landmark" ? 14 : 10;
-			else if (item.kind === "district") score += 8;
-			const distM = Math.hypot(item.x - carPos.x, item.z - carPos.z);
-			scored.push({
-				item,
-				score,
-				distM
-			});
-		}
-		scored.sort((a, b) => b.score - a.score || a.distM - b.distM || a.item.name.localeCompare(b.item.name));
-		return scored.slice(0, 14).map(({ item, distM }) => ({
-			item,
-			distM
-		}));
-	}, [
-		carPos.x,
-		carPos.z,
-		catalog,
-		filter,
-		query
-	]);
-	(0, import_react.useEffect)(() => {
-		setActiveIndex(0);
-	}, [query, filter]);
-	(0, import_react.useEffect)(() => {
-		const onPointerDown = (e) => {
-			if (containerRef.current && !containerRef.current.contains(e.target)) setOpen(false);
-		};
-		const onKeyDown = (e) => {
-			if (e.key === "Escape") setOpen(false);
-		};
-		window.addEventListener("pointerdown", onPointerDown);
-		window.addEventListener("keydown", onKeyDown);
-		return () => {
-			window.removeEventListener("pointerdown", onPointerDown);
-			window.removeEventListener("keydown", onKeyDown);
-		};
-	}, []);
-	const pick = (loc) => {
-		onSelect(loc);
-		setQuery(loc.name);
-		setOpen(false);
-		inputRef.current?.blur();
-	};
-	const routeTo = (e, loc) => {
-		e.stopPropagation();
-		onRoute(loc);
-		setQuery(loc.name);
-		setOpen(false);
-		inputRef.current?.blur();
-	};
-	const handleKeyDown = (e) => {
-		if (e.key === "ArrowDown") {
-			e.preventDefault();
-			setOpen(true);
-			setActiveIndex((i) => results.length > 0 ? (i + 1) % results.length : 0);
-		} else if (e.key === "ArrowUp") {
-			e.preventDefault();
-			setOpen(true);
-			setActiveIndex((i) => results.length > 0 ? (i - 1 + results.length) % results.length : 0);
-		} else if (e.key === "Enter" && results.length > 0) {
-			e.preventDefault();
-			pick(results[Math.min(activeIndex, results.length - 1)].item);
-		} else if (e.key === "Escape") {
-			setOpen(false);
-			inputRef.current?.blur();
-		}
-	};
-	const isDark = theme === "dark";
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		ref: containerRef,
-		className: "pointer-events-auto relative w-full",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "flex items-center gap-2 rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-sm px-3.5 py-2 min-h-[44px] focus-within:border-[var(--md-primary)] transition-colors",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "w-4 h-4 shrink-0 text-[var(--md-on-surface-variant)]" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-					ref: inputRef,
-					type: "text",
-					value: query,
-					onFocus: () => setOpen(true),
-					onChange: (e) => {
-						setQuery(e.target.value);
-						setOpen(true);
-					},
-					onKeyDown: handleKeyDown,
-					placeholder: "Search Paradise City or nearest shop...",
-					"aria-label": "Search Paradise City locations",
-					className: "w-full min-w-0 bg-transparent text-sm sm:text-xs font-medium text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] focus:outline-none"
-				}),
-				query && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					onClick: () => {
-						setQuery("");
-						setOpen(true);
-						inputRef.current?.focus();
-					},
-					"aria-label": "Clear search",
-					className: "min-h-[40px] min-w-[40px] -my-2 -mr-2 rounded-xl flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] hover:text-[var(--md-on-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] transition-colors cursor-pointer shrink-0",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-4 h-4" })
-				})
-			]
-		}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "mt-1.5 rounded-2xl bg-[var(--md-surface)]/98 backdrop-blur-md border border-[var(--md-outline)] shadow-xl overflow-hidden flex flex-col max-h-[52dvh] sm:max-h-80",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "px-2 py-1.5 border-b border-[var(--md-outline)] flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0",
-				children: FILTER_TABS.map((tab) => {
-					const active = filter === tab.id;
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: () => setFilter(tab.id),
-						className: `min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] ${active ? "bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]" : "text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] hover:text-[var(--md-on-surface)]"}`,
-						children: tab.label
-					}, tab.id);
-				})
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "overflow-y-auto overscroll-contain",
-				children: results.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "px-4 py-4 text-xs text-[var(--md-on-surface-variant)]",
-					children: "No matching location found in Paradise City."
-				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "py-1 divide-y divide-[var(--md-outline)]/50",
-					children: results.map(({ item, distM }, idx) => {
-						const dotColor = isDark ? item.colorDark : item.colorLight;
-						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: `w-full min-h-[48px] flex items-center transition-colors ${idx === activeIndex ? "bg-[var(--md-primary-container)]/55" : "hover:bg-[var(--md-surface-variant)]"}`,
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: () => pick(item),
-								className: "flex-1 min-w-0 min-h-[48px] text-left px-3 py-2 flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-primary)] cursor-pointer",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "w-7 h-7 rounded-lg flex items-center justify-center shrink-0",
-									style: {
-										backgroundColor: `${dotColor}20`,
-										color: dotColor
-									},
-									children: item.kind === "district" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navigation2, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MapPin, { className: "w-3.5 h-3.5" })
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "min-w-0 flex-1",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "text-xs font-semibold text-[var(--md-on-surface)] truncate",
-										children: item.name
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "text-[11px] text-[var(--md-on-surface-variant)] truncate",
-										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "font-mono-tabular font-medium text-[var(--md-on-surface)]/80",
-												children: formatRouteDistance(distM, unit)
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												"aria-hidden": "true",
-												children: " · "
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: item.subtitle })
-										]
-									})]
-								})]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: (e) => routeTo(e, item),
-								"aria-label": `Set destination to ${item.name}`,
-								title: `Fastest route to ${item.name}`,
-								className: "min-h-[44px] min-w-[44px] mr-1 rounded-xl flex items-center justify-center text-[var(--md-primary)] hover:bg-[var(--md-primary-container)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] transition-colors cursor-pointer shrink-0",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navigation, { className: "w-4 h-4" })
-							})]
-						}, item.id);
-					})
-				})
-			})]
-		})]
-	});
-};
-// src/components/MapControls.tsx
-var LAYER_LABELS = [
-	{
-		key: "pois",
-		label: "Landmarks & Services (75)"
-	},
-	{
-		key: "trafficLanes",
-		label: "Traffic Lanes (B5TRAFFIC)"
-	},
-	{
-		key: "shortcuts",
-		label: "Alleys & Shortcuts"
-	},
-	{
-		key: "streetLabels",
-		label: "Street Names"
-	},
-	{
-		key: "collectibles",
-		label: "Smashes (400) & Billboards (120)"
-	}
-];
-var TOOL_BTN_CLS = "min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--md-on-surface)] hover:bg-[var(--md-surface-variant)] active:bg-[var(--md-surface-container)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-primary)] transition-colors cursor-pointer";
-var MapUtilityControls = ({ theme, unit, layers, onToggleTheme, onToggleLayer, onToggleUnit }) => {
-	const [layersOpen, setLayersOpen] = (0, import_react.useState)(false);
-	const wrapRef = (0, import_react.useRef)(null);
-	(0, import_react.useEffect)(() => {
-		if (!layersOpen) return;
-		const onKeyDown = (e) => {
-			if (e.key === "Escape") setLayersOpen(false);
-		};
-		const onPointerDown = (e) => {
-			if (window.innerWidth >= 640 && wrapRef.current && !wrapRef.current.contains(e.target)) setLayersOpen(false);
-		};
-		window.addEventListener("keydown", onKeyDown);
-		window.addEventListener("pointerdown", onPointerDown);
-		return () => {
-			window.removeEventListener("keydown", onKeyDown);
-			window.removeEventListener("pointerdown", onPointerDown);
-		};
-	}, [layersOpen]);
-	const layerOptionsContent = (isMobileSheet) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: isMobileSheet ? "py-1 divide-y divide-[var(--md-outline)]/60" : "py-1.5 space-y-0.5",
-		children: LAYER_LABELS.map(({ key, label }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-			className: `${isMobileSheet ? "min-h-[48px] px-2" : "min-h-[40px] px-1.5 rounded-md"} flex items-center justify-between gap-3 py-1.5 hover:bg-[var(--md-surface-variant)] cursor-pointer`,
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-				className: isMobileSheet ? "text-sm font-medium" : "text-xs truncate",
-				children: label
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				type: "checkbox",
-				checked: layers[key],
-				onChange: () => onToggleLayer(key),
-				className: "h-4.5 w-4.5 accent-[var(--md-primary)] rounded cursor-pointer shrink-0"
-			})]
-		}, key))
-	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "pt-2.5 mt-1 border-t border-[var(--md-outline)] flex items-center justify-between gap-3",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-			className: `${isMobileSheet ? "text-sm font-medium" : "text-xs"} text-[var(--md-on-surface-variant)]`,
-			children: "Distance & Speed"
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "flex items-center gap-1 p-0.5 bg-[var(--md-surface-variant)] rounded-lg",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				onClick: unit === "mph" ? void 0 : onToggleUnit,
-				className: `min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] cursor-pointer whitespace-nowrap shrink-0 ${unit === "mph" ? "bg-[var(--md-surface)] text-[var(--md-on-surface)] shadow-xs" : "text-[var(--md-on-surface-variant)]"}`,
-				children: "MPH / mi"
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				onClick: unit === "kmh" ? void 0 : onToggleUnit,
-				className: `min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] cursor-pointer whitespace-nowrap shrink-0 ${unit === "kmh" ? "bg-[var(--md-surface)] text-[var(--md-on-surface)] shadow-xs" : "text-[var(--md-on-surface-variant)]"}`,
-				children: "KM/H / km"
-			})]
-		})]
-	})] });
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		ref: wrapRef,
-		className: "pointer-events-auto relative flex flex-col items-end gap-2",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "flex flex-col rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-sm overflow-hidden divide-y divide-[var(--md-outline)]",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				onClick: onToggleTheme,
-				"aria-label": theme === "dark" ? "Switch to light map theme" : "Switch to dark map theme",
-				title: theme === "dark" ? "Light theme" : "Dark theme",
-				className: TOOL_BTN_CLS,
-				children: theme === "dark" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sun, { className: "w-5 h-5 text-amber-400" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Moon, { className: "w-5 h-5" })
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				onClick: () => setLayersOpen((o) => !o),
-				"aria-label": "Toggle map layers and units",
-				"aria-expanded": layersOpen,
-				title: "Map layers & units",
-				className: `${TOOL_BTN_CLS} ${layersOpen ? "!text-[var(--md-on-primary-container)] bg-[var(--md-primary-container)]" : ""}`,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers, { className: "w-5 h-5" })
-			})]
-		}), layersOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "hidden sm:block absolute right-14 top-0 w-72 rounded-2xl bg-[var(--md-surface)]/98 backdrop-blur-md border border-[var(--md-outline)] shadow-xl p-3.5 text-[var(--md-on-surface)]",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-				className: "flex items-center justify-between pb-2 border-b border-[var(--md-outline)]",
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-					className: "text-xs font-semibold text-[var(--md-on-surface)]",
-					children: "Map Layers & Units"
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					onClick: () => setLayersOpen(false),
-					"aria-label": "Close layers menu",
-					className: "min-h-[28px] min-w-[28px] rounded-md flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] cursor-pointer",
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-3.5 h-3.5" })
-				})]
-			}), layerOptionsContent(false)]
-		})]
-	}), layersOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: "sm:hidden pointer-events-auto fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-xs",
-		onClick: () => setLayersOpen(false),
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "rounded-t-3xl bg-[var(--md-surface)] border-t border-[var(--md-outline)] shadow-2xl px-4 pt-2.5 pb-5 pb-safe text-[var(--md-on-surface)]",
-			onClick: (e) => e.stopPropagation(),
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "w-10 h-1.5 rounded-full bg-[var(--md-outline)] mx-auto mb-3" }),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex items-center justify-between pb-2.5 border-b border-[var(--md-outline)]",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-						className: "text-base font-semibold text-[var(--md-on-surface)]",
-						children: "Map Layers & Units"
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-						type: "button",
-						onClick: () => setLayersOpen(false),
-						"aria-label": "Close map layers",
-						className: "min-h-[44px] min-w-[44px] -mr-2 rounded-xl flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] cursor-pointer",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-5 h-5" })
-					})]
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "mt-1",
-					children: layerOptionsContent(true)
-				})
-			]
-		})
-	})] });
-};
-var MapCameraControls = ({ followCar, headingUp, onToggleHeadingUp, onRecenter, onOverviewCity, onZoomIn, onZoomOut }) => {
-	const isHeadingActive = followCar && headingUp;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: "pointer-events-auto flex flex-col items-end gap-2",
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "flex flex-col rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-md overflow-hidden divide-y divide-[var(--md-outline)]",
-			children: [
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					onClick: onRecenter,
-					"aria-label": "Center on GPS marker",
-					title: "Center on GPS marker (C)",
-					className: `${TOOL_BTN_CLS} ${!followCar ? "!text-[var(--md-on-primary-container)] bg-[var(--md-primary-container)]" : ""}`,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LocateFixed, { className: "w-5 h-5" })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					onClick: onToggleHeadingUp,
-					"aria-label": isHeadingActive ? "Switch to North-Up" : "Switch to Heading-Up",
-					title: isHeadingActive ? "Heading-Up (H)" : "North-Up (H)",
-					className: `${TOOL_BTN_CLS} ${isHeadingActive ? "!text-[var(--md-on-primary-container)] bg-[var(--md-primary-container)]" : ""}`,
-					children: isHeadingActive ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navigation, { className: "w-5 h-5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Compass, { className: "w-5 h-5" })
-				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-					type: "button",
-					onClick: onOverviewCity,
-					"aria-label": "Fit whole Paradise City",
-					title: "Fit whole city",
-					className: TOOL_BTN_CLS,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Maximize2, { className: "w-4 h-4" })
-				})
-			]
-		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "flex flex-col rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-md overflow-hidden divide-y divide-[var(--md-outline)]",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				onClick: onZoomIn,
-				"aria-label": "Zoom in",
-				title: "Zoom in (+)",
-				className: TOOL_BTN_CLS,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-4 h-4" })
-			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-				type: "button",
-				onClick: onZoomOut,
-				"aria-label": "Zoom out",
-				title: "Zoom out (-)",
-				className: TOOL_BTN_CLS,
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Minus, { className: "w-4 h-4" })
-			})]
-		})]
-	});
-};
 // src/data/paradiseTrafficLanes.ts
 var TRAFFIC_LANE_DATA = [
 	1,
@@ -181193,6 +180367,1459 @@ var TRAFFIC_LANE_DATA = [
 	-2182.3,
 	1681.2
 ];
+// src/utils/routePlanner.ts
+var CLS_LIST$1 = [
+	"street",
+	"arterial",
+	"highway",
+	"shortcut",
+	"car_park",
+	"offroad"
+];
+var CLASS_COST_FACTOR = {
+	highway: 1,
+	arterial: 1.22,
+	shortcut: 1.32,
+	street: 1.42,
+	offroad: 2.1,
+	car_park: 2.3
+};
+var CLASS_SPEED_MPS = {
+	highway: 58,
+	arterial: 46,
+	shortcut: 40,
+	street: 36,
+	offroad: 26,
+	car_park: 18
+};
+var SNAP_CELL_SIZE = 140;
+var PORTAL_MATCH_TOL = .45;
+var PORTAL_SUB_MAX_DY = 5.5;
+var cachedGraph = null;
+function matchPortals(a, b) {
+	const f1 = Math.hypot(a.ax - b.ax, a.az - b.az) <= PORTAL_MATCH_TOL && Math.hypot(a.bx - b.bx, a.bz - b.bz) <= PORTAL_MATCH_TOL;
+	const f2 = Math.hypot(a.ax - b.bx, a.az - b.bz) <= PORTAL_MATCH_TOL && Math.hypot(a.bx - b.ax, a.bz - b.az) <= PORTAL_MATCH_TOL;
+	if (f1 || f2) return "exact";
+	if (Math.abs(a.y - b.y) > PORTAL_SUB_MAX_DY) return null;
+	const tolSq = PORTAL_MATCH_TOL * PORTAL_MATCH_TOL;
+	const aOnB = ptSegDistSq(a.ax, a.az, b.ax, b.az, b.bx, b.bz) <= tolSq && ptSegDistSq(a.bx, a.bz, b.ax, b.az, b.bx, b.bz) <= tolSq;
+	const bOnA = ptSegDistSq(b.ax, b.az, a.ax, a.az, a.bx, a.bz) <= tolSq && ptSegDistSq(b.bx, b.bz, a.ax, a.az, a.bx, a.bz) <= tolSq;
+	if (aOnB || bOnA) return "sub";
+	return null;
+}
+function pointInQuadIdx(px, pz, quadIdx) {
+	const o = quadIdx * 11;
+	let pos = 0;
+	let neg = 0;
+	for (let i = 0; i < 4; i++) {
+		const j = i + 1 & 3;
+		const xi = ROAD_SECTION_DATA[o + i * 2];
+		const zi = ROAD_SECTION_DATA[o + i * 2 + 1];
+		const xj = ROAD_SECTION_DATA[o + j * 2];
+		const zj = ROAD_SECTION_DATA[o + j * 2 + 1];
+		const c = (xj - xi) * (pz - zi) - (zj - zi) * (px - xi);
+		if (c > 0) pos++;
+		else if (c < 0) neg++;
+		if (pos > 0 && neg > 0) return false;
+	}
+	return true;
+}
+function buildOneWayFlowMap(cls) {
+	const LANE_CELL = 80;
+	const laneGrid = /* @__PURE__ */ new Map();
+	let ptr = 0;
+	const len = TRAFFIC_LANE_DATA.length;
+	while (ptr < len) {
+		ptr++;
+		const count = TRAFFIC_LANE_DATA[ptr++];
+		for (let k = 0; k < count - 1; k++) {
+			const ax = TRAFFIC_LANE_DATA[ptr + k * 2];
+			const az = TRAFFIC_LANE_DATA[ptr + k * 2 + 1];
+			const bx = TRAFFIC_LANE_DATA[ptr + k * 2 + 2];
+			const bz = TRAFFIC_LANE_DATA[ptr + k * 2 + 3];
+			const segLen = Math.hypot(bx - ax, bz - az);
+			if (segLen < .5) continue;
+			const mx = (ax + bx) * .5;
+			const mz = (az + bz) * .5;
+			const key = `${Math.floor(mx / LANE_CELL)},${Math.floor(mz / LANE_CELL)}`;
+			let bucket = laneGrid.get(key);
+			if (!bucket) {
+				bucket = [];
+				laneGrid.set(key, bucket);
+			}
+			bucket.push({
+				mx,
+				mz,
+				ux: (bx - ax) / segLen,
+				uz: (bz - az) / segLen
+			});
+		}
+		ptr += count * 2;
+	}
+	const flowMap = new Array(ROAD_SECTION_COUNT).fill(null);
+	for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
+		const roadCls = cls[i];
+		if (roadCls !== "highway" && roadCls !== "arterial") continue;
+		const o = i * 11;
+		const cx = (ROAD_SECTION_DATA[o] + ROAD_SECTION_DATA[o + 2] + ROAD_SECTION_DATA[o + 4] + ROAD_SECTION_DATA[o + 6]) * .25;
+		const cz = (ROAD_SECTION_DATA[o + 1] + ROAD_SECTION_DATA[o + 3] + ROAD_SECTION_DATA[o + 5] + ROAD_SECTION_DATA[o + 7]) * .25;
+		const gx = Math.floor(cx / LANE_CELL);
+		const gz = Math.floor(cz / LANE_CELL);
+		const dirs = [];
+		for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+			const list = laneGrid.get(`${gx + dx},${gz + dz}`);
+			if (!list) continue;
+			for (let k = 0; k < list.length; k++) {
+				const seg = list[k];
+				if (pointInQuadIdx(seg.mx, seg.mz, i)) dirs.push(seg);
+			}
+		}
+		if (dirs.length === 0) continue;
+		let hasOpposing = false;
+		let sumX = dirs[0].ux;
+		let sumZ = dirs[0].uz;
+		for (let k = 1; k < dirs.length; k++) {
+			if (dirs[0].ux * dirs[k].ux + dirs[0].uz * dirs[k].uz < -.5) {
+				hasOpposing = true;
+				break;
+			}
+			sumX += dirs[k].ux;
+			sumZ += dirs[k].uz;
+		}
+		if (hasOpposing) continue;
+		const mag = Math.hypot(sumX, sumZ);
+		if (mag > .25) flowMap[i] = {
+			ux: sumX / mag,
+			uz: sumZ / mag,
+			strength: roadCls === "highway" ? 1 : .45
+		};
+	}
+	return flowMap;
+}
+function resolveSectionStreetName(streetRef, cls) {
+	if (streetRef >= 0 && streetRef < STREET_NAMES.length) return STREET_NAMES[streetRef];
+	if (streetRef >= 15e3 && JUNCTION_STREETS[streetRef]) return JUNCTION_STREETS[streetRef];
+	if (cls === "car_park") return "Car Park";
+	if (cls === "offroad") return "Off-Road Track";
+	if (cls === "shortcut") return "Shortcut";
+	return "Road";
+}
+function getRoadGraph() {
+	if (cachedGraph) return cachedGraph;
+	const cx = new Float32Array(ROAD_SECTION_COUNT);
+	const cy = new Float32Array(ROAD_SECTION_COUNT);
+	const cz = new Float32Array(ROAD_SECTION_COUNT);
+	const cls = new Array(ROAD_SECTION_COUNT);
+	const layer = new Uint8Array(ROAD_SECTION_COUNT);
+	const streetRef = new Int32Array(ROAD_SECTION_COUNT);
+	const adj = Array.from({ length: ROAD_SECTION_COUNT }, () => []);
+	const snapGrid = /* @__PURE__ */ new Map();
+	for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
+		const o = i * 11;
+		const x0 = ROAD_SECTION_DATA[o];
+		const z0 = ROAD_SECTION_DATA[o + 1];
+		const x1 = ROAD_SECTION_DATA[o + 2];
+		const z1 = ROAD_SECTION_DATA[o + 3];
+		const x2 = ROAD_SECTION_DATA[o + 4];
+		const z2 = ROAD_SECTION_DATA[o + 5];
+		const x3 = ROAD_SECTION_DATA[o + 6];
+		const z3 = ROAD_SECTION_DATA[o + 7];
+		const y = ROAD_SECTION_DATA[o + 8];
+		const meta = ROAD_SECTION_DATA[o + 9];
+		const roadCls = CLS_LIST$1[meta >> 4 & 7] ?? "street";
+		const roadLayer = meta >> 7 & 3;
+		cx[i] = (x0 + x1 + x2 + x3) * .25;
+		cy[i] = y;
+		cz[i] = (z0 + z1 + z2 + z3) * .25;
+		cls[i] = roadCls;
+		layer[i] = roadLayer;
+		streetRef[i] = ROAD_SECTION_DATA[o + 10];
+		const sKey = `${Math.floor(cx[i] / SNAP_CELL_SIZE)},${Math.floor(cz[i] / SNAP_CELL_SIZE)}`;
+		let sBucket = snapGrid.get(sKey);
+		if (!sBucket) {
+			sBucket = [];
+			snapGrid.set(sKey, sBucket);
+		}
+		sBucket.push(i);
+	}
+	const flowMap = buildOneWayFlowMap(cls);
+	const portalGrid = /* @__PURE__ */ new Map();
+	const PORTAL_CELL = 40;
+	for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
+		const o = i * 11;
+		const vx = [
+			ROAD_SECTION_DATA[o],
+			ROAD_SECTION_DATA[o + 2],
+			ROAD_SECTION_DATA[o + 4],
+			ROAD_SECTION_DATA[o + 6]
+		];
+		const vz = [
+			ROAD_SECTION_DATA[o + 1],
+			ROAD_SECTION_DATA[o + 3],
+			ROAD_SECTION_DATA[o + 5],
+			ROAD_SECTION_DATA[o + 7]
+		];
+		const y = cy[i];
+		const seam = ROAD_SECTION_DATA[o + 9] & 15;
+		const roadCls = cls[i];
+		const roadLayer = layer[i];
+		for (let k = 0; k < 4; k++) {
+			if ((seam & 1 << k) === 0) continue;
+			const nk = k + 1 & 3;
+			const ax = vx[k];
+			const az = vz[k];
+			const bx = vx[nk];
+			const bz = vz[nk];
+			const mx = (ax + bx) * .5;
+			const mz = (az + bz) * .5;
+			const gx = Math.floor(mx / PORTAL_CELL);
+			const gz = Math.floor(mz / PORTAL_CELL);
+			const pA = {
+				i,
+				ax,
+				az,
+				bx,
+				bz,
+				mx,
+				mz,
+				y,
+				cls: roadCls,
+				layer: roadLayer
+			};
+			for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+				const list = portalGrid.get(`${gx + dx},${gz + dz}`);
+				if (!list) continue;
+				for (let p = 0; p < list.length; p++) {
+					const pB = list[p];
+					if (pB.i === i) continue;
+					if (!matchPortals(pA, pB)) continue;
+					const j = pB.i;
+					if (adj[i].some((e) => e.to === j)) continue;
+					const emx = (mx + pB.mx) * .5;
+					const emy = (y + pB.y) * .5;
+					const emz = (mz + pB.mz) * .5;
+					const distM = Math.hypot(emx - cx[i], emz - cz[i]) + Math.hypot(cx[j] - emx, cz[j] - emz);
+					const avgFactor = (CLASS_COST_FACTOR[roadCls] + CLASS_COST_FACTOR[cls[j]]) * .5;
+					const avgSpeed = (CLASS_SPEED_MPS[roadCls] + CLASS_SPEED_MPS[cls[j]]) * .5;
+					const baseCost = distM * avgFactor;
+					const timeSec = distM / avgSpeed;
+					const dirDx = cx[j] - cx[i];
+					const dirDz = cz[j] - cz[i];
+					const dirLen = Math.hypot(dirDx, dirDz) || 1;
+					const ux = dirDx / dirLen;
+					const uz = dirDz / dirLen;
+					let fwdMult = 1;
+					let revMult = 1;
+					const flowI = flowMap[i];
+					if (flowI) {
+						const dot = ux * flowI.ux + uz * flowI.uz;
+						if (dot < -.45) fwdMult = Math.max(fwdMult, flowI.strength >= .9 ? 2.8 : 1.45);
+						else if (dot > .45) revMult = Math.max(revMult, flowI.strength >= .9 ? 2.8 : 1.45);
+					}
+					const flowJ = flowMap[j];
+					if (flowJ) {
+						const dot = ux * flowJ.ux + uz * flowJ.uz;
+						if (dot < -.45) fwdMult = Math.max(fwdMult, flowJ.strength >= .9 ? 2.8 : 1.45);
+						else if (dot > .45) revMult = Math.max(revMult, flowJ.strength >= .9 ? 2.8 : 1.45);
+					}
+					adj[i].push({
+						to: j,
+						mx: emx,
+						my: emy,
+						mz: emz,
+						distM,
+						cost: baseCost * fwdMult,
+						timeSec
+					});
+					adj[j].push({
+						to: i,
+						mx: emx,
+						my: emy,
+						mz: emz,
+						distM,
+						cost: baseCost * revMult,
+						timeSec
+					});
+				}
+			}
+			const pKey = `${gx},${gz}`;
+			let pBucket = portalGrid.get(pKey);
+			if (!pBucket) {
+				pBucket = [];
+				portalGrid.set(pKey, pBucket);
+			}
+			pBucket.push(pA);
+		}
+	}
+	const visited = new Uint8Array(ROAD_SECTION_COUNT);
+	let bestComp = [];
+	for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
+		if (visited[i]) continue;
+		const q = [i];
+		visited[i] = 1;
+		let h = 0;
+		while (h < q.length) {
+			const edges = adj[q[h++]];
+			for (let e = 0; e < edges.length; e++) {
+				const v = edges[e].to;
+				if (!visited[v]) {
+					visited[v] = 1;
+					q.push(v);
+				}
+			}
+		}
+		if (q.length > bestComp.length) bestComp = q;
+	}
+	const inMainComp = new Uint8Array(ROAD_SECTION_COUNT);
+	for (let k = 0; k < bestComp.length; k++) inMainComp[bestComp[k]] = 1;
+	cachedGraph = {
+		cx,
+		cy,
+		cz,
+		cls,
+		layer,
+		streetRef,
+		inMainComp,
+		adj,
+		snapGrid
+	};
+	return cachedGraph;
+}
+function snapToRoadNode(graph, x, z, y, requireMainComp = true) {
+	const gx = Math.floor(x / SNAP_CELL_SIZE);
+	const gz = Math.floor(z / SNAP_CELL_SIZE);
+	let bestNode = -1;
+	let bestScore = 1e400;
+	for (const radius of [
+		2,
+		5,
+		10
+	]) {
+		for (let dx = -radius; dx <= radius; dx++) for (let dz = -radius; dz <= radius; dz++) {
+			const bucket = graph.snapGrid.get(`${gx + dx},${gz + dz}`);
+			if (!bucket) continue;
+			for (let k = 0; k < bucket.length; k++) {
+				const idx = bucket[k];
+				if (requireMainComp && !graph.inMainComp[idx]) continue;
+				const quadDist = distanceToRoadQuad(x, z, idx);
+				const centroidDist = Math.hypot(graph.cx[idx] - x, graph.cz[idx] - z);
+				const score = quadDist + (typeof y === "number" ? Math.abs(graph.cy[idx] - y) * 9 : 0) + centroidDist * .04;
+				if (score < bestScore) {
+					bestScore = score;
+					bestNode = idx;
+				}
+			}
+		}
+		if (bestNode !== -1 && bestScore < radius * SNAP_CELL_SIZE * .7) break;
+	}
+	if (bestNode !== -1) return bestNode;
+	for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
+		if (requireMainComp && !graph.inMainComp[i]) continue;
+		const quadDist = distanceToRoadQuad(x, z, i);
+		const centroidDist = Math.hypot(graph.cx[i] - x, graph.cz[i] - z);
+		const score = quadDist + (typeof y === "number" ? Math.abs(graph.cy[i] - y) * 9 : 0) + centroidDist * .04;
+		if (score < bestScore) {
+			bestScore = score;
+			bestNode = i;
+		}
+	}
+	return bestNode;
+}
+var MinHeap = class {
+	constructor() {
+		this.nodes = [];
+		this.scores = [];
+	}
+	get size() {
+		return this.nodes.length;
+	}
+	push(node, fScore) {
+		this.nodes.push(node);
+		this.scores.push(fScore);
+		let idx = this.nodes.length - 1;
+		while (idx > 0) {
+			const parent = idx - 1 >> 1;
+			if (this.scores[parent] <= this.scores[idx]) break;
+			this.swap(idx, parent);
+			idx = parent;
+		}
+	}
+	pop() {
+		const top = this.nodes[0];
+		const lastNode = this.nodes.pop();
+		const lastScore = this.scores.pop();
+		if (this.nodes.length > 0) {
+			this.nodes[0] = lastNode;
+			this.scores[0] = lastScore;
+			let idx = 0;
+			const len = this.nodes.length;
+			while (true) {
+				const left = idx * 2 + 1;
+				const right = left + 1;
+				let smallest = idx;
+				if (left < len && this.scores[left] < this.scores[smallest]) smallest = left;
+				if (right < len && this.scores[right] < this.scores[smallest]) smallest = right;
+				if (smallest === idx) break;
+				this.swap(idx, smallest);
+				idx = smallest;
+			}
+		}
+		return top;
+	}
+	swap(a, b) {
+		const tn = this.nodes[a];
+		this.nodes[a] = this.nodes[b];
+		this.nodes[b] = tn;
+		const ts = this.scores[a];
+		this.scores[a] = this.scores[b];
+		this.scores[b] = ts;
+	}
+};
+function simplifyPolyline(pts, toleranceM) {
+	if (pts.length <= 2) return pts;
+	const out = [pts[0]];
+	let anchor = pts[0];
+	for (let i = 1; i < pts.length - 1; i++) {
+		const curr = pts[i];
+		const next = pts[i + 1];
+		const d2 = ptSegDistSq(curr.x, curr.z, anchor.x, anchor.z, next.x, next.z);
+		if (curr.keep || d2 > toleranceM * toleranceM) {
+			out.push(curr);
+			anchor = curr;
+		}
+	}
+	out.push(pts[pts.length - 1]);
+	return out;
+}
+function classifyTurn(angleDeg) {
+	const abs = Math.abs(angleDeg);
+	if (abs < 24) return "straight";
+	if (abs > 142) return "uturn";
+	if (angleDeg < 0) {
+		if (abs < 52) return "slight_left";
+		if (abs > 118) return "sharp_left";
+		return "left";
+	}
+	if (abs < 52) return "slight_right";
+	if (abs > 118) return "sharp_right";
+	return "right";
+}
+function compassDirectionWord(dx, dz) {
+	const deg = (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
+	return [
+		"Northbound",
+		"Northeast",
+		"Eastbound",
+		"Southeast",
+		"Southbound",
+		"Southwest",
+		"Westbound",
+		"Northwest"
+	][Math.round(deg / 45) % 8];
+}
+function extractConnectingRoadName(graph, pts, startIndex, targetCls) {
+	let fallback = "Road";
+	const limit = Math.min(pts.length - 1, startIndex + 3);
+	for (let idx = startIndex; idx <= limit; idx++) {
+		const node = pts[idx].nodeIdx;
+		if (node < 0) continue;
+		const raw = resolveSectionStreetName(graph.streetRef[node], graph.cls[node]);
+		if (fallback === "Road" && raw !== "Road") fallback = raw;
+		if (raw.includes(" & ")) {
+			const parts = raw.split(" & ").map((p) => p.trim());
+			if (targetCls === "highway") {
+				const hw = parts.find((p) => p.startsWith("I-88") || p.includes("Expy"));
+				if (hw) return hw;
+			} else {
+				const local = parts.find((p) => !p.startsWith("I-88"));
+				if (local) return local;
+			}
+		}
+		if (graph.cls[node] === targetCls && raw !== "Road" && !raw.includes(" & ")) return raw;
+	}
+	return fallback;
+}
+function detectHighwayForkSide(graph, currNode, prevNode, nextNode, v1x, v1z, v2x, v2z, turnAngleDeg) {
+	if (currNode < 0 || nextNode < 0 || currNode === nextNode) return null;
+	const edges = graph.adj[currNode];
+	if (!edges || edges.length < 3) return null;
+	const len1 = Math.hypot(v1x, v1z);
+	const len2 = Math.hypot(v2x, v2z);
+	if (len1 < 1 || len2 < 1) return null;
+	let bestAltScore = -1e400;
+	let altDx = 0;
+	let altDz = 0;
+	let altIsHighway = false;
+	for (let i = 0; i < edges.length; i++) {
+		const to = edges[i].to;
+		if (to === prevNode || to === nextNode) continue;
+		const dx = graph.cx[to] - graph.cx[currNode];
+		const dz = graph.cz[to] - graph.cz[currNode];
+		const dLen = Math.hypot(dx, dz);
+		if (dLen < 1) continue;
+		const forwardDot = (v1x * dx + v1z * dz) / (len1 * dLen);
+		if (forwardDot > .35 && forwardDot > bestAltScore) {
+			bestAltScore = forwardDot;
+			altDx = dx / dLen;
+			altDz = dz / dLen;
+			altIsHighway = graph.cls[to] === "highway";
+		}
+	}
+	if (bestAltScore <= .35) return null;
+	if (!altIsHighway && Math.abs(turnAngleDeg) < 18) return null;
+	const c2x = v2x / len2;
+	const c2z = v2z / len2;
+	const cross = altDx * c2z - altDz * c2x;
+	if (Math.abs(cross) < .1) return null;
+	return cross < 0 ? "fork_left" : "fork_right";
+}
+function formatManeuverVerb(type, street, headingLabel) {
+	const hasNamedStreet = street && street !== "Road";
+	const onto = hasNamedStreet ? ` onto ${street}` : "";
+	const on = hasNamedStreet ? ` on ${street}` : "";
+	switch (type) {
+		case "exit_left": return `Take exit left${onto}`;
+		case "exit_right": return `Take exit right${onto}`;
+		case "merge_left": return hasNamedStreet ? `Merge left onto ${street}${street.startsWith("I-88") ? ` ${headingLabel}` : ""}` : `Merge left onto highway`;
+		case "merge_right": return hasNamedStreet ? `Merge right onto ${street}${street.startsWith("I-88") ? ` ${headingLabel}` : ""}` : `Merge right onto highway`;
+		case "fork_left": return hasNamedStreet ? `Keep left at fork onto ${street}${street.startsWith("I-88") ? ` ${headingLabel}` : ""}` : "Keep left at fork";
+		case "fork_right": return hasNamedStreet ? `Keep right at fork onto ${street}${street.startsWith("I-88") ? ` ${headingLabel}` : ""}` : "Keep right at fork";
+		case "slight_left": return `Keep left${onto}`;
+		case "left": return `Turn left${onto}`;
+		case "sharp_left": return `Sharp left${onto}`;
+		case "slight_right": return `Keep right${onto}`;
+		case "right": return `Turn right${onto}`;
+		case "sharp_right": return `Sharp right${onto}`;
+		case "uturn": return `Make a U-turn${onto}`;
+		case "arrive": return `Arrive at ${street}`;
+		default: return `Continue${on}`;
+	}
+}
+function buildRouteSteps(graph, pts, destination) {
+	const steps = [];
+	const cumDist = [0];
+	for (let i = 1; i < pts.length; i++) cumDist.push(cumDist[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+	let lastStepDist = -200;
+	let lastStreet = "";
+	let lastInstruction = "";
+	for (let i = 1; i < pts.length - 1; i++) {
+		const prev = pts[i - 1];
+		const curr = pts[i];
+		const next = pts[i + 1];
+		const v1x = curr.x - prev.x;
+		const v1z = curr.z - prev.z;
+		const v2x = next.x - curr.x;
+		const v2z = next.z - curr.z;
+		const len1 = Math.hypot(v1x, v1z);
+		const len2 = Math.hypot(v2x, v2z);
+		if (len1 < 4 || len2 < 4) continue;
+		const cross = (v1x * v2z - v1z * v2x) / (len1 * len2);
+		const dot = (v1x * v2x + v1z * v2z) / (len1 * len2);
+		const angleDeg = Math.atan2(cross, dot) * 180 / Math.PI;
+		let type = classifyTurn(angleDeg);
+		const prevNode = prev.nodeIdx >= 0 ? prev.nodeIdx : curr.nodeIdx;
+		const currNode = curr.nodeIdx >= 0 ? curr.nodeIdx : next.nodeIdx;
+		const nextNode = next.nodeIdx >= 0 ? next.nodeIdx : currNode;
+		const fromNode = curr.prevNodeIdx >= 0 ? curr.prevNodeIdx : prevNode;
+		fromNode >= 0 && graph.cls[fromNode];
+		const currCls = currNode >= 0 ? graph.cls[currNode] : "street";
+		const nextCls = nextNode >= 0 ? graph.cls[nextNode] : "street";
+		const street = extractConnectingRoadName(graph, pts, i + 1, nextCls);
+		const headingLabel = compassDirectionWord(v2x, v2z);
+		const dist = cumDist[i];
+		const streetChanged = street !== "Road" && street !== lastStreet;
+		const enteringHighway = currCls !== "highway" && nextCls === "highway";
+		const exitingHighway = currCls === "highway" && nextCls !== "highway";
+		const enteringShortcut = currCls !== "shortcut" && nextCls === "shortcut";
+		const onHighway = currCls === "highway" && nextCls === "highway";
+		let hint;
+		if (exitingHighway) {
+			type = angleDeg < 0 ? "exit_left" : "exit_right";
+			hint = nextCls === "shortcut" ? "Shortcut Exit" : "Exit Ramp";
+		} else if (enteringHighway) {
+			type = angleDeg < 0 ? "merge_left" : "merge_right";
+			hint = "Highway Merge";
+		} else if (onHighway) {
+			const forkSide = detectHighwayForkSide(graph, currNode, fromNode, nextNode, v1x, v1z, v2x, v2z, angleDeg);
+			if (forkSide) {
+				type = forkSide;
+				hint = "Highway Fork";
+			} else if (streetChanged && street.startsWith("I-88") && Math.abs(angleDeg) >= 22) {
+				type = angleDeg < 0 ? "fork_left" : "fork_right";
+				hint = "Interchange";
+			}
+		} else if (enteringShortcut) hint = "Shortcut";
+		const layerChange = currNode >= 0 && fromNode >= 0 && graph.layer[currNode] !== graph.layer[fromNode];
+		const dyStep = next.y - prev.y;
+		if (!hint && layerChange) {
+			if (dyStep > 3.5) hint = "Bridge Ramp";
+			else if (dyStep < -3.5) hint = "Descent Ramp";
+			else if (graph.layer[currNode] > 0) hint = "Overpass";
+		}
+		const isHighwayManeuver = type === "exit_left" || type === "exit_right" || type === "merge_left" || type === "merge_right" || type === "fork_left" || type === "fork_right";
+		const isMajorTurn = type === "left" || type === "right" || type === "sharp_left" || type === "sharp_right" || type === "uturn";
+		if (isHighwayManeuver || isMajorTurn || (type === "slight_left" || type === "slight_right") && (streetChanged || enteringShortcut) || enteringShortcut) {
+			if (!isHighwayManeuver && !enteringShortcut && !streetChanged && Math.abs(angleDeg) < 62) continue;
+			const minSpacing = isHighwayManeuver || isMajorTurn ? 32 : 48;
+			if (dist - lastStepDist < minSpacing && steps.length > 0) continue;
+			const instruction = enteringShortcut && !exitingHighway ? type === "straight" ? "Take shortcut ahead" : `Take shortcut ${angleDeg < 0 ? "left" : "right"}` : formatManeuverVerb(type, street, headingLabel);
+			if (instruction === lastInstruction && dist - lastStepDist < 180) continue;
+			steps.push({
+				type,
+				instruction,
+				streetName: street === "Road" ? "Local Road" : street,
+				hint,
+				x: curr.x,
+				y: curr.y,
+				z: curr.z,
+				distanceFromStartM: dist,
+				outgoingAngleRad: Math.atan2(v2z, v2x)
+			});
+			lastStepDist = dist;
+			lastStreet = street;
+			lastInstruction = instruction;
+		}
+	}
+	const totalDist = cumDist[cumDist.length - 1] ?? 0;
+	const lastPt = pts.length >= 2 ? pts[pts.length - 2] : pts[0];
+	steps.push({
+		type: "arrive",
+		instruction: `Arrive at ${destination.name}`,
+		streetName: destination.name,
+		x: destination.x,
+		y: destination.y,
+		z: destination.z,
+		distanceFromStartM: totalDist,
+		outgoingAngleRad: lastPt ? Math.atan2(destination.z - lastPt.z, destination.x - lastPt.x) : 0
+	});
+	return steps;
+}
+function findFastestRoute(startX, startZ, startY, destination, options) {
+	const graph = getRoadGraph();
+	const allowShortcuts = options?.allowShortcuts !== false;
+	const startNode = snapToRoadNode(graph, startX, startZ, startY, true);
+	const goalNode = snapToRoadNode(graph, destination.x, destination.z, destination.y, true);
+	if (startNode === -1 || goalNode === -1) return null;
+	const gScore = new Float64Array(ROAD_SECTION_COUNT).fill(1e400);
+	const cameFrom = new Int32Array(ROAD_SECTION_COUNT).fill(-1);
+	const closed = new Uint8Array(ROAD_SECTION_COUNT);
+	const goalX = graph.cx[goalNode];
+	const goalZ = graph.cz[goalNode];
+	gScore[startNode] = 0;
+	const open = new MinHeap();
+	open.push(startNode, Math.hypot(goalX - graph.cx[startNode], goalZ - graph.cz[startNode]));
+	let found = false;
+	while (open.size > 0) {
+		const curr = open.pop();
+		if (curr === goalNode) {
+			found = true;
+			break;
+		}
+		if (closed[curr]) continue;
+		closed[curr] = 1;
+		const edges = graph.adj[curr];
+		const currG = gScore[curr];
+		for (let i = 0; i < edges.length; i++) {
+			const e = edges[i];
+			if (closed[e.to]) continue;
+			const shortcutPenalty = !allowShortcuts && (graph.cls[curr] === "shortcut" || graph.cls[e.to] === "shortcut") ? 4.5 : 1;
+			const tentativeG = currG + e.cost * shortcutPenalty;
+			if (tentativeG < gScore[e.to]) {
+				cameFrom[e.to] = curr;
+				gScore[e.to] = tentativeG;
+				const h = Math.hypot(goalX - graph.cx[e.to], goalZ - graph.cz[e.to]);
+				open.push(e.to, tentativeG + h);
+			}
+		}
+	}
+	if (!found) return null;
+	const nodeChain = [];
+	let trace = goalNode;
+	while (trace !== -1) {
+		nodeChain.push(trace);
+		if (trace === startNode) break;
+		trace = cameFrom[trace];
+	}
+	nodeChain.reverse();
+	const rawPoints = [];
+	const startSnapX = graph.cx[startNode];
+	const startSnapY = graph.cy[startNode];
+	const startSnapZ = graph.cz[startNode];
+	const endSnapX = graph.cx[goalNode];
+	const endSnapY = graph.cy[goalNode];
+	const endSnapZ = graph.cz[goalNode];
+	const startElev = typeof startY === "number" ? startY : startSnapY;
+	rawPoints.push({
+		x: startX,
+		y: startElev,
+		z: startZ,
+		nodeIdx: startNode,
+		prevNodeIdx: -1,
+		keep: true
+	});
+	if (Math.hypot(startX - startSnapX, startZ - startSnapZ) >= 60) rawPoints.push({
+		x: startSnapX,
+		y: startSnapY,
+		z: startSnapZ,
+		nodeIdx: startNode,
+		prevNodeIdx: -1,
+		keep: true
+	});
+	let estTimeSec = 0;
+	for (let i = 0; i < nodeChain.length - 1; i++) {
+		const u = nodeChain[i];
+		const v = nodeChain[i + 1];
+		const edge = graph.adj[u].find((e) => e.to === v);
+		const streetChanged = graph.streetRef[u] !== graph.streetRef[v] || graph.cls[u] !== graph.cls[v];
+		const isForkNode = graph.adj[u].length >= 3 || graph.adj[v].length >= 3;
+		const isLayerTransition = graph.layer[u] !== graph.layer[v];
+		const keep = streetChanged || isForkNode || isLayerTransition;
+		if (edge) {
+			rawPoints.push({
+				x: edge.mx,
+				y: edge.my,
+				z: edge.mz,
+				nodeIdx: v,
+				prevNodeIdx: u,
+				keep
+			});
+			estTimeSec += edge.timeSec;
+		} else rawPoints.push({
+			x: graph.cx[v],
+			y: graph.cy[v],
+			z: graph.cz[v],
+			nodeIdx: v,
+			prevNodeIdx: u,
+			keep
+		});
+	}
+	if (Math.hypot(destination.x - endSnapX, destination.z - endSnapZ) > 12) rawPoints.push({
+		x: endSnapX,
+		y: endSnapY,
+		z: endSnapZ,
+		nodeIdx: goalNode,
+		prevNodeIdx: nodeChain.length >= 2 ? nodeChain[nodeChain.length - 2] : -1,
+		keep: true
+	});
+	const destElev = typeof destination.y === "number" ? destination.y : endSnapY;
+	rawPoints.push({
+		x: destination.x,
+		y: destElev,
+		z: destination.z,
+		nodeIdx: goalNode,
+		prevNodeIdx: -1,
+		keep: true
+	});
+	const simplified = simplifyPolyline(rawPoints, 2);
+	let totalDistanceM = 0;
+	for (let i = 1; i < simplified.length; i++) totalDistanceM += Math.hypot(simplified[i].x - simplified[i - 1].x, simplified[i].z - simplified[i - 1].z);
+	if (estTimeSec <= 0) estTimeSec = totalDistanceM / 42;
+	const steps = buildRouteSteps(graph, simplified, destination);
+	return {
+		points: simplified.map(({ x, y, z }) => ({
+			x,
+			y,
+			z
+		})),
+		totalDistanceM,
+		estimatedSeconds: Math.max(1, Math.round(estTimeSec)),
+		steps,
+		destination,
+		snappedStart: {
+			x: startSnapX,
+			y: startSnapY,
+			z: startSnapZ
+		},
+		snappedEnd: {
+			x: endSnapX,
+			y: endSnapY,
+			z: endSnapZ
+		}
+	};
+}
+function computeRouteProgress(route, carX, carZ, speedMps, carY) {
+	const pts = route.points;
+	const distToDestXZ = Math.hypot(route.destination.x - carX, route.destination.z - carZ);
+	const destVerticalDiff = typeof carY === "number" && typeof route.destination.y === "number" ? Math.abs(carY - route.destination.y) : 0;
+	const arrived = distToDestXZ <= 38 && destVerticalDiff <= 14;
+	if (pts.length < 2) {
+		const lastStepIndex = Math.max(0, route.steps.length - 1);
+		const lastStep = route.steps[lastStepIndex];
+		return {
+			remainingDistanceM: distToDestXZ,
+			traveledDistanceM: 0,
+			progressFraction: arrived ? 1 : 0,
+			estimatedSeconds: Math.round(distToDestXZ / Math.max(speedMps, 42)),
+			distanceToNextStepM: distToDestXZ,
+			nextStep: lastStep,
+			nextStepIndex: lastStepIndex,
+			followingStep: null,
+			distanceToRouteM: destVerticalDiff > 6.5 ? Math.max(distToDestXZ, destVerticalDiff * 12) : distToDestXZ,
+			arrived
+		};
+	}
+	let bestScoreSq = 1e400;
+	let bestDistXZ = 1e400;
+	let bestDy = 0;
+	let traveledM = 0;
+	let runningM = 0;
+	for (let i = 0; i < pts.length - 1; i++) {
+		const ax = pts[i].x;
+		const ay = pts[i].y;
+		const az = pts[i].z;
+		const bx = pts[i + 1].x;
+		const by = pts[i + 1].y;
+		const bz = pts[i + 1].z;
+		const dx = bx - ax;
+		const dz = bz - az;
+		const segLenSq = dx * dx + dz * dz;
+		const segLen = Math.sqrt(segLenSq);
+		const t = segLenSq > 1e-6 ? Math.max(0, Math.min(1, ((carX - ax) * dx + (carZ - az) * dz) / segLenSq)) : 0;
+		const px = ax + t * dx;
+		const pz = az + t * dz;
+		const py = ay + t * (by - ay);
+		const dXZSq = (carX - px) * (carX - px) + (carZ - pz) * (carZ - pz);
+		const dy = typeof carY === "number" ? Math.abs(carY - py) : 0;
+		const scoreSq = dXZSq + (dy > 5.5 ? dy * dy * 144 : dy * dy * 4);
+		if (scoreSq < bestScoreSq) {
+			bestScoreSq = scoreSq;
+			bestDistXZ = Math.sqrt(dXZSq);
+			bestDy = dy;
+			traveledM = runningM + t * segLen;
+		}
+		runningM += segLen;
+	}
+	const distanceToRouteM = bestDy > 6.5 ? Math.max(bestDistXZ, bestDy * 12) : bestDistXZ;
+	const remainingDistanceM = Math.max(0, route.totalDistanceM - traveledM);
+	const progressFraction = arrived ? 1 : route.totalDistanceM > 1 ? Math.min(1, Math.max(0, traveledM / route.totalDistanceM)) : 0;
+	const ratio = route.totalDistanceM > 1 ? remainingDistanceM / route.totalDistanceM : 0;
+	const paceMps = speedMps > 12 ? speedMps * .8 + 8.4 : 42;
+	const estimatedSeconds = arrived ? 0 : Math.max(1, Math.round(Math.min(route.estimatedSeconds * ratio * 1.15, remainingDistanceM / paceMps)));
+	let nextStepIndex = Math.max(0, route.steps.length - 1);
+	let nextStep = route.steps[nextStepIndex];
+	for (let i = 0; i < route.steps.length; i++) if (route.steps[i].distanceFromStartM > traveledM + 14) {
+		nextStep = route.steps[i];
+		nextStepIndex = i;
+		break;
+	}
+	const followingStep = nextStepIndex + 1 < route.steps.length ? route.steps[nextStepIndex + 1] : null;
+	const distanceToNextStepM = arrived ? 0 : Math.max(0, nextStep.distanceFromStartM - traveledM);
+	return {
+		remainingDistanceM,
+		traveledDistanceM: traveledM,
+		progressFraction,
+		estimatedSeconds,
+		distanceToNextStepM,
+		nextStep,
+		nextStepIndex,
+		followingStep,
+		distanceToRouteM,
+		arrived
+	};
+}
+function formatRouteDistance(meters, unit) {
+	if (unit === "mph") {
+		const feet = meters * 3.28084;
+		if (feet < 950) return `${Math.max(10, Math.round(feet / 25) * 25)} ft`;
+		const miles = meters / 1609.344;
+		return miles >= 10 ? `${miles.toFixed(1)} mi` : `${miles.toFixed(2)} mi`;
+	}
+	if (meters < 950) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
+	return `${(meters / 1e3).toFixed(2)} km`;
+}
+function formatEta(seconds) {
+	if (seconds <= 0) return "Arrived";
+	if (seconds < 60) return `${seconds} sec`;
+	const mins = Math.floor(seconds / 60);
+	const secs = seconds % 60;
+	if (mins >= 5 || secs < 15) return `${mins} min`;
+	return `${mins} min ${secs} s`;
+}
+// node_modules/react/cjs/react-jsx-runtime.production.js
+/**
+* @license React
+* react-jsx-runtime.production.js
+*
+* Copyright (c) Meta Platforms, Inc. and affiliates.
+*
+* This source code is licensed under the MIT license found in the
+* LICENSE file in the root directory of this source tree.
+*/
+var require_react_jsx_runtime_production = /* @__PURE__ */ __commonJSMin(((exports) => {
+	var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
+	var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
+	function jsxProd(type, config, maybeKey) {
+		var key = null;
+		void 0 !== maybeKey && (key = "" + maybeKey);
+		void 0 !== config.key && (key = "" + config.key);
+		if ("key" in config) {
+			maybeKey = {};
+			for (var propName in config) "key" !== propName && (maybeKey[propName] = config[propName]);
+		} else maybeKey = config;
+		config = maybeKey.ref;
+		return {
+			$$typeof: REACT_ELEMENT_TYPE,
+			type,
+			key,
+			ref: void 0 !== config ? config : null,
+			props: maybeKey
+		};
+	}
+	exports.Fragment = REACT_FRAGMENT_TYPE;
+	exports.jsx = jsxProd;
+	exports.jsxs = jsxProd;
+}));
+// src/components/LocationSearch.tsx
+var import_jsx_runtime = (/* @__PURE__ */ __commonJSMin(((exports, module) => {
+	module.exports = require_react_jsx_runtime_production();
+})))();
+var FILTER_TABS = [
+	{
+		id: "all",
+		label: "All"
+	},
+	{
+		id: "repair_shop",
+		label: "Repair"
+	},
+	{
+		id: "gas_station",
+		label: "Gas"
+	},
+	{
+		id: "paint_shop",
+		label: "Paint"
+	},
+	{
+		id: "junkyard",
+		label: "Junkyard"
+	},
+	{
+		id: "landmark",
+		label: "Landmarks"
+	}
+];
+var LocationSearch = ({ theme, carPos, unit, onSelect, onRoute }) => {
+	const [query, setQuery] = (0, import_react.useState)("");
+	const [filter, setFilter] = (0, import_react.useState)("all");
+	const [open, setOpen] = (0, import_react.useState)(false);
+	const [activeIndex, setActiveIndex] = (0, import_react.useState)(0);
+	const containerRef = (0, import_react.useRef)(null);
+	const inputRef = (0, import_react.useRef)(null);
+	const catalog = (0, import_react.useMemo)(() => {
+		const items = [];
+		for (const poi of PARADISE_POIS) {
+			const meta = POI_CATEGORY_META[poi.type];
+			const districtLabel = DISTRICT_LABELS[poi.district];
+			items.push({
+				id: `poi_${poi.id}`,
+				kind: "poi",
+				name: poi.name,
+				subtitle: `${meta.label} · ${poi.streetName} · ${districtLabel}`,
+				x: poi.x,
+				z: poi.z,
+				zoom: .5,
+				colorLight: meta.colorLight,
+				colorDark: meta.colorDark,
+				poi,
+				searchKey: `${poi.name} ${meta.label} ${poi.streetName} ${districtLabel} ${poi.hint}`.toLowerCase()
+			});
+		}
+		const seenStreets = /* @__PURE__ */ new Set();
+		for (const anchor of ROAD_LABEL_ANCHORS) {
+			const key = anchor.name.toLowerCase();
+			if (seenStreets.has(key)) continue;
+			seenStreets.add(key);
+			const distName = DISTRICT_LABELS[resolveDistrictAt(anchor.x, anchor.z)];
+			items.push({
+				id: `st_${anchor.name}`,
+				kind: "street",
+				name: anchor.name,
+				subtitle: `Street · ${distName}`,
+				x: anchor.x,
+				z: anchor.z,
+				zoom: .42,
+				colorLight: "#5F6368",
+				colorDark: "#9AA1AD",
+				searchKey: `${anchor.name} street ${distName}`.toLowerCase()
+			});
+		}
+		for (const d of DISTRICTS) items.push({
+			id: `dist_${d.id}`,
+			kind: "district",
+			name: d.name,
+			subtitle: "District",
+			x: d.labelX,
+			z: d.labelZ,
+			zoom: .19,
+			colorLight: "#1A73E8",
+			colorDark: "#8AB4F8",
+			searchKey: `${d.name} district area`.toLowerCase()
+		});
+		return items;
+	}, []);
+	const results = (0, import_react.useMemo)(() => {
+		const q = query.trim().toLowerCase();
+		const pool = filter === "all" ? catalog : catalog.filter((item) => item.kind === "poi" && item.poi?.type === filter);
+		if (!q) return (filter === "all" ? pool.filter((item) => item.kind === "poi") : pool).map((item) => ({
+			item,
+			distM: Math.hypot(item.x - carPos.x, item.z - carPos.z)
+		})).sort((a, b) => a.distM - b.distM).slice(0, 12);
+		const tokens = q.split(/\s+/).filter(Boolean);
+		const scored = [];
+		for (const item of pool) {
+			const nameLow = item.name.toLowerCase();
+			if (!tokens.every((t) => item.searchKey.includes(t))) continue;
+			let score = 0;
+			if (nameLow === q) score += 100;
+			else if (nameLow.startsWith(q)) score += 60;
+			else if (nameLow.includes(q)) score += 35;
+			if (item.kind === "poi") score += item.poi?.type === "landmark" ? 14 : 10;
+			else if (item.kind === "district") score += 8;
+			const distM = Math.hypot(item.x - carPos.x, item.z - carPos.z);
+			scored.push({
+				item,
+				score,
+				distM
+			});
+		}
+		scored.sort((a, b) => b.score - a.score || a.distM - b.distM || a.item.name.localeCompare(b.item.name));
+		return scored.slice(0, 14).map(({ item, distM }) => ({
+			item,
+			distM
+		}));
+	}, [
+		carPos.x,
+		carPos.z,
+		catalog,
+		filter,
+		query
+	]);
+	const nearestByCategory = (0, import_react.useMemo)(() => {
+		return [
+			{
+				type: "repair_shop",
+				shortLabel: "Repair",
+				icon: "repair"
+			},
+			{
+				type: "gas_station",
+				shortLabel: "Gas",
+				icon: "gas"
+			},
+			{
+				type: "paint_shop",
+				shortLabel: "Paint",
+				icon: "paint"
+			},
+			{
+				type: "junkyard",
+				shortLabel: "Junkyard",
+				icon: "junkyard"
+			}
+		].map((cat) => {
+			let bestItem = null;
+			let bestDist = 1e400;
+			for (const item of catalog) {
+				if (item.kind !== "poi" || item.poi?.type !== cat.type) continue;
+				const d = Math.hypot(item.x - carPos.x, item.z - carPos.z);
+				if (d < bestDist) {
+					bestDist = d;
+					bestItem = item;
+				}
+			}
+			return bestItem ? {
+				...cat,
+				item: bestItem,
+				distM: bestDist
+			} : null;
+		}).filter((entry) => entry !== null);
+	}, [
+		carPos.x,
+		carPos.z,
+		catalog
+	]);
+	(0, import_react.useEffect)(() => {
+		setActiveIndex(0);
+	}, [query, filter]);
+	(0, import_react.useEffect)(() => {
+		const onPointerDown = (e) => {
+			if (containerRef.current && !containerRef.current.contains(e.target)) setOpen(false);
+		};
+		const onKeyDown = (e) => {
+			if (e.key === "Escape") setOpen(false);
+		};
+		window.addEventListener("pointerdown", onPointerDown);
+		window.addEventListener("keydown", onKeyDown);
+		return () => {
+			window.removeEventListener("pointerdown", onPointerDown);
+			window.removeEventListener("keydown", onKeyDown);
+		};
+	}, []);
+	const pick = (loc) => {
+		onSelect(loc);
+		setQuery(loc.name);
+		setOpen(false);
+		inputRef.current?.blur();
+	};
+	const routeTo = (e, loc) => {
+		e.stopPropagation();
+		onRoute(loc);
+		setQuery(loc.name);
+		setOpen(false);
+		inputRef.current?.blur();
+	};
+	const handleKeyDown = (e) => {
+		if (e.key === "ArrowDown") {
+			e.preventDefault();
+			setOpen(true);
+			setActiveIndex((i) => results.length > 0 ? (i + 1) % results.length : 0);
+		} else if (e.key === "ArrowUp") {
+			e.preventDefault();
+			setOpen(true);
+			setActiveIndex((i) => results.length > 0 ? (i - 1 + results.length) % results.length : 0);
+		} else if (e.key === "Enter" && results.length > 0) {
+			e.preventDefault();
+			pick(results[Math.min(activeIndex, results.length - 1)].item);
+		} else if (e.key === "Escape") {
+			setOpen(false);
+			inputRef.current?.blur();
+		}
+	};
+	const isDark = theme === "dark";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: containerRef,
+		className: "pointer-events-auto relative w-full",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex items-center gap-2 rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-sm px-3.5 py-2 min-h-[44px] focus-within:border-[var(--md-primary)] transition-colors",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "w-4 h-4 shrink-0 text-[var(--md-on-surface-variant)]" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+					ref: inputRef,
+					type: "text",
+					value: query,
+					onFocus: () => setOpen(true),
+					onChange: (e) => {
+						setQuery(e.target.value);
+						setOpen(true);
+					},
+					onKeyDown: handleKeyDown,
+					placeholder: "Search Paradise City or nearest shop...",
+					"aria-label": "Search Paradise City locations",
+					className: "w-full min-w-0 bg-transparent text-sm sm:text-xs font-medium text-[var(--md-on-surface)] placeholder:text-[var(--md-on-surface-variant)] focus:outline-none"
+				}),
+				query && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					onClick: () => {
+						setQuery("");
+						setOpen(true);
+						inputRef.current?.focus();
+					},
+					"aria-label": "Clear search",
+					className: "min-h-[40px] min-w-[40px] -my-2 -mr-2 rounded-xl flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] hover:text-[var(--md-on-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] transition-colors cursor-pointer shrink-0",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-4 h-4" })
+				})
+			]
+		}), open && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "mt-1.5 rounded-2xl bg-[var(--md-surface)]/98 backdrop-blur-md border border-[var(--md-outline)] shadow-xl overflow-hidden flex flex-col max-h-[52dvh] sm:max-h-80",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "px-2 py-1.5 border-b border-[var(--md-outline)] flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0",
+					children: FILTER_TABS.map((tab) => {
+						const active = filter === tab.id;
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setFilter(tab.id),
+							className: `min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] ${active ? "bg-[var(--md-primary-container)] text-[var(--md-on-primary-container)]" : "text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] hover:text-[var(--md-on-surface)]"}`,
+							children: tab.label
+						}, tab.id);
+					})
+				}),
+				!query.trim() && filter === "all" && nearestByCategory.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "px-2 py-2 border-b border-[var(--md-outline)] bg-[var(--md-surface-variant)]/45 shrink-0",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "px-1 pb-1.5 text-[10px] font-semibold tracking-wide text-[var(--md-on-surface-variant)]",
+						children: "Quick Route Nearest"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "grid grid-cols-4 gap-1.5",
+						children: nearestByCategory.map((entry) => {
+							const accent = isDark ? entry.item.colorDark : entry.item.colorLight;
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: (e) => routeTo(e, entry.item),
+								title: `Route to nearest ${entry.shortLabel}: ${entry.item.name}`,
+								className: "min-h-[44px] px-1.5 py-1.5 rounded-xl bg-[var(--md-surface)] hover:bg-[var(--md-surface-container)] border border-[var(--md-outline)] flex flex-col items-center justify-center gap-0.5 text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										style: { color: accent },
+										className: "flex items-center justify-center",
+										children: entry.icon === "repair" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Wrench, { className: "w-3.5 h-3.5" }) : entry.icon === "gas" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Fuel, { className: "w-3.5 h-3.5" }) : entry.icon === "paint" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Paintbrush, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CarFront, { className: "w-3.5 h-3.5" })
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "text-[11px] font-semibold text-[var(--md-on-surface)] leading-tight whitespace-nowrap",
+										children: entry.shortLabel
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "text-[10px] font-mono-tabular text-[var(--md-on-surface-variant)] leading-tight whitespace-nowrap",
+										children: formatRouteDistance(entry.distM, unit)
+									})
+								]
+							}, entry.type);
+						})
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "overflow-y-auto overscroll-contain",
+					children: results.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "px-4 py-4 text-xs text-[var(--md-on-surface-variant)]",
+						children: "No matching location found in Paradise City."
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "py-1 divide-y divide-[var(--md-outline)]/50",
+						children: results.map(({ item, distM }, idx) => {
+							const dotColor = isDark ? item.colorDark : item.colorLight;
+							return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: `w-full min-h-[48px] flex items-center transition-colors ${idx === activeIndex ? "bg-[var(--md-primary-container)]/55" : "hover:bg-[var(--md-surface-variant)]"}`,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => pick(item),
+									className: "flex-1 min-w-0 min-h-[48px] text-left px-3 py-2 flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-primary)] cursor-pointer",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "w-7 h-7 rounded-lg flex items-center justify-center shrink-0",
+										style: {
+											backgroundColor: `${dotColor}20`,
+											color: dotColor
+										},
+										children: item.kind === "district" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navigation2, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MapPin, { className: "w-3.5 h-3.5" })
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "min-w-0 flex-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "text-xs font-semibold text-[var(--md-on-surface)] truncate",
+											children: item.name
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "text-[11px] text-[var(--md-on-surface-variant)] truncate",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "font-mono-tabular font-medium text-[var(--md-on-surface)]/80",
+													children: formatRouteDistance(distM, unit)
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													"aria-hidden": "true",
+													children: " · "
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: item.subtitle })
+											]
+										})]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: (e) => routeTo(e, item),
+									"aria-label": `Set destination to ${item.name}`,
+									title: `Fastest route to ${item.name}`,
+									className: "min-h-[44px] min-w-[44px] mr-1 rounded-xl flex items-center justify-center text-[var(--md-primary)] hover:bg-[var(--md-primary-container)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] transition-colors cursor-pointer shrink-0",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navigation, { className: "w-4 h-4" })
+								})]
+							}, item.id);
+						})
+					})
+				})
+			]
+		})]
+	});
+};
+// src/components/MapControls.tsx
+var LAYER_LABELS = [
+	{
+		key: "pois",
+		label: "Landmarks & Services (75)"
+	},
+	{
+		key: "trafficLanes",
+		label: "Traffic Lanes (B5TRAFFIC)"
+	},
+	{
+		key: "shortcuts",
+		label: "Alleys & Shortcuts"
+	},
+	{
+		key: "streetLabels",
+		label: "Street Names"
+	},
+	{
+		key: "collectibles",
+		label: "Smashes (400) & Billboards (120)"
+	}
+];
+var TOOL_BTN_CLS = "min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--md-on-surface)] hover:bg-[var(--md-surface-variant)] active:bg-[var(--md-surface-container)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--md-primary)] transition-colors cursor-pointer";
+var MapUtilityControls = ({ theme, unit, layers, onToggleTheme, onToggleLayer, onToggleUnit }) => {
+	const [layersOpen, setLayersOpen] = (0, import_react.useState)(false);
+	const wrapRef = (0, import_react.useRef)(null);
+	(0, import_react.useEffect)(() => {
+		if (!layersOpen) return;
+		const onKeyDown = (e) => {
+			if (e.key === "Escape") setLayersOpen(false);
+		};
+		const onPointerDown = (e) => {
+			if (window.innerWidth >= 640 && wrapRef.current && !wrapRef.current.contains(e.target)) setLayersOpen(false);
+		};
+		window.addEventListener("keydown", onKeyDown);
+		window.addEventListener("pointerdown", onPointerDown);
+		return () => {
+			window.removeEventListener("keydown", onKeyDown);
+			window.removeEventListener("pointerdown", onPointerDown);
+		};
+	}, [layersOpen]);
+	const layerOptionsContent = (isMobileSheet) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: isMobileSheet ? "py-1 divide-y divide-[var(--md-outline)]/60" : "py-1.5 space-y-0.5",
+		children: LAYER_LABELS.map(({ key, label }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+			className: `${isMobileSheet ? "min-h-[48px] px-2" : "min-h-[40px] px-1.5 rounded-md"} flex items-center justify-between gap-3 py-1.5 hover:bg-[var(--md-surface-variant)] cursor-pointer`,
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+				className: isMobileSheet ? "text-sm font-medium" : "text-xs truncate",
+				children: label
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+				type: "checkbox",
+				checked: layers[key],
+				onChange: () => onToggleLayer(key),
+				className: "h-4.5 w-4.5 accent-[var(--md-primary)] rounded cursor-pointer shrink-0"
+			})]
+		}, key))
+	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "pt-2.5 mt-1 border-t border-[var(--md-outline)] flex items-center justify-between gap-3",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+			className: `${isMobileSheet ? "text-sm font-medium" : "text-xs"} text-[var(--md-on-surface-variant)]`,
+			children: "Distance & Speed"
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex items-center gap-1 p-0.5 bg-[var(--md-surface-variant)] rounded-lg",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				onClick: unit === "mph" ? void 0 : onToggleUnit,
+				className: `min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] cursor-pointer whitespace-nowrap shrink-0 ${unit === "mph" ? "bg-[var(--md-surface)] text-[var(--md-on-surface)] shadow-xs" : "text-[var(--md-on-surface-variant)]"}`,
+				children: "MPH / mi"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				onClick: unit === "kmh" ? void 0 : onToggleUnit,
+				className: `min-h-[36px] px-3 py-1 rounded-md text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] cursor-pointer whitespace-nowrap shrink-0 ${unit === "kmh" ? "bg-[var(--md-surface)] text-[var(--md-on-surface)] shadow-xs" : "text-[var(--md-on-surface-variant)]"}`,
+				children: "KM/H / km"
+			})]
+		})]
+	})] });
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		ref: wrapRef,
+		className: "pointer-events-auto relative flex flex-col items-end gap-2",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex flex-col rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-sm overflow-hidden divide-y divide-[var(--md-outline)]",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				onClick: onToggleTheme,
+				"aria-label": theme === "dark" ? "Switch to light map theme" : "Switch to dark map theme",
+				title: theme === "dark" ? "Light theme" : "Dark theme",
+				className: TOOL_BTN_CLS,
+				children: theme === "dark" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sun, { className: "w-5 h-5 text-amber-400" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Moon, { className: "w-5 h-5" })
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				onClick: () => setLayersOpen((o) => !o),
+				"aria-label": "Toggle map layers and units",
+				"aria-expanded": layersOpen,
+				title: "Map layers & units",
+				className: `${TOOL_BTN_CLS} ${layersOpen ? "!text-[var(--md-on-primary-container)] bg-[var(--md-primary-container)]" : ""}`,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers, { className: "w-5 h-5" })
+			})]
+		}), layersOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "hidden sm:block absolute right-14 top-0 w-72 rounded-2xl bg-[var(--md-surface)]/98 backdrop-blur-md border border-[var(--md-outline)] shadow-xl p-3.5 text-[var(--md-on-surface)]",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex items-center justify-between pb-2 border-b border-[var(--md-outline)]",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+					className: "text-xs font-semibold text-[var(--md-on-surface)]",
+					children: "Map Layers & Units"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					onClick: () => setLayersOpen(false),
+					"aria-label": "Close layers menu",
+					className: "min-h-[28px] min-w-[28px] rounded-md flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] cursor-pointer",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-3.5 h-3.5" })
+				})]
+			}), layerOptionsContent(false)]
+		})]
+	}), layersOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "sm:hidden pointer-events-auto fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-xs",
+		onClick: () => setLayersOpen(false),
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "rounded-t-3xl bg-[var(--md-surface)] border-t border-[var(--md-outline)] shadow-2xl px-4 pt-2.5 pb-5 pb-safe text-[var(--md-on-surface)]",
+			onClick: (e) => e.stopPropagation(),
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "w-10 h-1.5 rounded-full bg-[var(--md-outline)] mx-auto mb-3" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center justify-between pb-2.5 border-b border-[var(--md-outline)]",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "text-base font-semibold text-[var(--md-on-surface)]",
+						children: "Map Layers & Units"
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: () => setLayersOpen(false),
+						"aria-label": "Close map layers",
+						className: "min-h-[44px] min-w-[44px] -mr-2 rounded-xl flex items-center justify-center text-[var(--md-on-surface-variant)] hover:bg-[var(--md-surface-variant)] cursor-pointer",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-5 h-5" })
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "mt-1",
+					children: layerOptionsContent(true)
+				})
+			]
+		})
+	})] });
+};
+var MapCameraControls = ({ followCar, headingUp, onToggleHeadingUp, onRecenter, onOverviewCity, onZoomIn, onZoomOut }) => {
+	const isHeadingActive = followCar && headingUp;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "pointer-events-auto flex flex-col items-end gap-2",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex flex-col rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-md overflow-hidden divide-y divide-[var(--md-outline)]",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					onClick: onRecenter,
+					"aria-label": "Center on GPS marker",
+					title: "Center on GPS marker (C)",
+					className: `${TOOL_BTN_CLS} ${!followCar ? "!text-[var(--md-on-primary-container)] bg-[var(--md-primary-container)]" : ""}`,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LocateFixed, { className: "w-5 h-5" })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					onClick: onToggleHeadingUp,
+					"aria-label": isHeadingActive ? "Switch to North-Up" : "Switch to Heading-Up",
+					title: isHeadingActive ? "Heading-Up (H)" : "North-Up (H)",
+					className: `${TOOL_BTN_CLS} ${isHeadingActive ? "!text-[var(--md-on-primary-container)] bg-[var(--md-primary-container)]" : ""}`,
+					children: isHeadingActive ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navigation, { className: "w-5 h-5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Compass, { className: "w-5 h-5" })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					onClick: onOverviewCity,
+					"aria-label": "Fit whole Paradise City",
+					title: "Fit whole city",
+					className: TOOL_BTN_CLS,
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Maximize2, { className: "w-4 h-4" })
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex flex-col rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-md overflow-hidden divide-y divide-[var(--md-outline)]",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				onClick: onZoomIn,
+				"aria-label": "Zoom in",
+				title: "Zoom in (+)",
+				className: TOOL_BTN_CLS,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-4 h-4" })
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				onClick: onZoomOut,
+				"aria-label": "Zoom out",
+				title: "Zoom out (-)",
+				className: TOOL_BTN_CLS,
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Minus, { className: "w-4 h-4" })
+			})]
+		})]
+	});
+};
 // src/components/VectorMapCanvas.tsx
 var CLS_LIST = [
 	"street",
@@ -181395,9 +182022,10 @@ var ROAD_LAYERS = [
 		}
 	}
 })();
-var { TRAFFIC_STD_PATH, TRAFFIC_WIDE_PATH } = (() => {
+var { TRAFFIC_STD_PATH, TRAFFIC_WIDE_PATH, TRAFFIC_ARROW_ANCHORS } = (() => {
 	const std = new Path2D();
 	const wide = new Path2D();
+	const anchors = [];
 	let ptr = 0;
 	const len = TRAFFIC_LANE_DATA.length;
 	while (ptr < len) {
@@ -181405,14 +182033,38 @@ var { TRAFFIC_STD_PATH, TRAFFIC_WIDE_PATH } = (() => {
 		const count = TRAFFIC_LANE_DATA[ptr++];
 		const target = isWide ? wide : std;
 		if (count >= 2) {
-			target.moveTo(TRAFFIC_LANE_DATA[ptr], TRAFFIC_LANE_DATA[ptr + 1]);
-			for (let k = 1; k < count; k++) target.lineTo(TRAFFIC_LANE_DATA[ptr + k * 2], TRAFFIC_LANE_DATA[ptr + k * 2 + 1]);
+			let px = TRAFFIC_LANE_DATA[ptr];
+			let pz = TRAFFIC_LANE_DATA[ptr + 1];
+			target.moveTo(px, pz);
+			const stepDist = isWide ? 82 : 110;
+			let distSinceArrow = stepDist * .55;
+			for (let k = 1; k < count; k++) {
+				const nx = TRAFFIC_LANE_DATA[ptr + k * 2];
+				const nz = TRAFFIC_LANE_DATA[ptr + k * 2 + 1];
+				target.lineTo(nx, nz);
+				const dx = nx - px;
+				const dz = nz - pz;
+				const segLen = Math.hypot(dx, dz);
+				if (segLen > 1) {
+					const cosA = dx / segLen;
+					const sinA = dz / segLen;
+					let pos = stepDist - distSinceArrow;
+					while (pos <= segLen) {
+						anchors.push(px + cosA * pos, pz + sinA * pos, cosA, sinA, isWide);
+						pos += stepDist;
+					}
+					distSinceArrow = segLen - (pos - stepDist);
+				}
+				px = nx;
+				pz = nz;
+			}
 		}
 		ptr += count * 2;
 	}
 	return {
 		TRAFFIC_STD_PATH: std,
-		TRAFFIC_WIDE_PATH: wide
+		TRAFFIC_WIDE_PATH: wide,
+		TRAFFIC_ARROW_ANCHORS: new Float32Array(anchors)
 	};
 })();
 function lerpAngleDeg(a, b, t) {
@@ -181425,7 +182077,7 @@ function overlapsAny(rects, candidate) {
 	}
 	return false;
 }
-var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, nextTurnPoint, followCar, headingUp, zoomSignal, overviewSignal, focusSignal, fitBoundsSignal, driveZoomSignal, onBreakFollow, onToggleHeadingUp, onSelectPoint }) => {
+var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, traveledDistanceM = 0, nextTurnStep, followCar, headingUp, zoomSignal, overviewSignal, focusSignal, fitBoundsSignal, driveZoomSignal, onBreakFollow, onToggleHeadingUp, onSelectPoint }) => {
 	const canvasRef = (0, import_react.useRef)(null);
 	const stateRef = (0, import_react.useRef)({
 		theme,
@@ -181434,7 +182086,8 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 		layers,
 		selectedPin,
 		activeRoute,
-		nextTurnPoint,
+		traveledDistanceM,
+		nextTurnStep,
 		followCar,
 		headingUp,
 		onToggleHeadingUp
@@ -181446,7 +182099,8 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 		layers,
 		selectedPin,
 		activeRoute,
-		nextTurnPoint,
+		traveledDistanceM,
+		nextTurnStep,
 		followCar,
 		headingUp,
 		onToggleHeadingUp
@@ -181459,6 +182113,7 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 	});
 	const flyTargetRef = (0, import_react.useRef)(null);
 	const followZoomTargetRef = (0, import_react.useRef)(null);
+	const manualDriveZoomRef = (0, import_react.useRef)(false);
 	const smoothCarRef = (0, import_react.useRef)({
 		x: frame.x,
 		z: frame.z,
@@ -181468,12 +182123,14 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 		if (zoomSignal.seq === 0) return;
 		flyTargetRef.current = null;
 		followZoomTargetRef.current = null;
+		if (stateRef.current.followCar && stateRef.current.headingUp) manualDriveZoomRef.current = true;
 		const factor = zoomSignal.delta > 0 ? 1.38 : .72;
 		camRef.current.zoom = Math.max(.05, Math.min(2.8, camRef.current.zoom * factor));
 	}, [zoomSignal]);
 	(0, import_react.useEffect)(() => {
 		if (!driveZoomSignal || driveZoomSignal.seq === 0) return;
 		flyTargetRef.current = null;
+		manualDriveZoomRef.current = false;
 		if (camRef.current.zoom < driveZoomSignal.minZoom) followZoomTargetRef.current = driveZoomSignal.minZoom;
 	}, [driveZoomSignal]);
 	(0, import_react.useEffect)(() => {
@@ -181558,15 +182215,35 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 				sc.headingDeg = lerpAngleDeg(sc.headingDeg, s.frame.headingDeg, .28);
 			}
 			const cam = camRef.current;
+			if (!(s.followCar && s.headingUp)) manualDriveZoomRef.current = false;
 			if (s.followCar) {
 				flyTargetRef.current = null;
-				cam.x += (sc.x - cam.x) * .22;
-				cam.z += (sc.z - cam.z) * .22;
-				if (followZoomTargetRef.current !== null) {
-					cam.zoom += (followZoomTargetRef.current - cam.zoom) * .18;
-					if (Math.abs(followZoomTargetRef.current - cam.zoom) < .002) {
-						cam.zoom = followZoomTargetRef.current;
-						followZoomTargetRef.current = null;
+				if (s.headingUp) {
+					const headRad = sc.headingDeg * Math.PI / 180;
+					const lookAheadM = s.frame.inGame ? Math.min(70, Math.max(0, s.frame.speedMps) * .85) : 0;
+					const targetCamX = sc.x + Math.sin(headRad) * lookAheadM;
+					const targetCamZ = sc.z - Math.cos(headRad) * lookAheadM;
+					cam.x += (targetCamX - cam.x) * .2;
+					cam.z += (targetCamZ - cam.z) * .2;
+					if (!manualDriveZoomRef.current) {
+						const speedZoom = Math.max(.34, Math.min(.68, .68 - Math.max(0, s.frame.speedMps - 12) / 66 * .34));
+						if (followZoomTargetRef.current !== null && cam.zoom < followZoomTargetRef.current - .01) {
+							const targetZoom = Math.max(followZoomTargetRef.current, speedZoom);
+							cam.zoom += (targetZoom - cam.zoom) * .16;
+						} else {
+							followZoomTargetRef.current = null;
+							cam.zoom += (speedZoom - cam.zoom) * .07;
+						}
+					}
+				} else {
+					cam.x += (sc.x - cam.x) * .22;
+					cam.z += (sc.z - cam.z) * .22;
+					if (followZoomTargetRef.current !== null) {
+						cam.zoom += (followZoomTargetRef.current - cam.zoom) * .18;
+						if (Math.abs(followZoomTargetRef.current - cam.zoom) < .002) {
+							cam.zoom = followZoomTargetRef.current;
+							followZoomTargetRef.current = null;
+						}
 					}
 				}
 			} else if (flyTargetRef.current) {
@@ -181588,7 +182265,7 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 			cam.rotationRad += rotDiff * .18;
 			const ctx = canvas.getContext("2d");
 			if (!ctx) return;
-			const centerYOffset = s.followCar && s.headingUp ? height * .56 : height * .5;
+			const centerYOffset = s.followCar && s.headingUp ? s.activeRoute ? height * .62 : height * .57 : height * .5;
 			const invZ = 1 / cam.zoom;
 			const viewHalfDiag = Math.hypot(width, height) * .65 * invZ + 180;
 			const viewMinX = cam.x - viewHalfDiag;
@@ -181888,8 +182565,8 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 					const curbPath = bucket.curb[cls];
 					const colors = palette[cls];
 					if (layer > 0) {
-						ctx.strokeStyle = isDark ? "rgba(0,0,0,0.48)" : "rgba(15,23,42,0.16)";
-						ctx.lineWidth = minCasingPx * 2.2;
+						ctx.strokeStyle = isDark ? "rgba(0,0,0,0.56)" : "rgba(15,23,42,0.22)";
+						ctx.lineWidth = minCasingPx * 2.4;
 						ctx.stroke(curbPath);
 					}
 					ctx.strokeStyle = colors.curb;
@@ -181903,80 +182580,193 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 				}
 			}
 			ctx.restore();
-			if (s.layers.trafficLanes && cam.zoom >= .24) {
+			if (s.layers.trafficLanes && cam.zoom >= .16) {
 				ctx.save();
-				ctx.lineCap = "butt";
-				ctx.setLineDash([7, 9]);
-				ctx.lineWidth = Math.max(.8, .85 * invZ);
-				ctx.strokeStyle = isDark ? "rgba(203, 213, 225, 0.28)" : "rgba(100, 116, 139, 0.34)";
-				ctx.stroke(TRAFFIC_STD_PATH);
-				ctx.setLineDash([10, 10]);
-				ctx.lineWidth = Math.max(1, 1.15 * invZ);
-				ctx.strokeStyle = isDark ? "rgba(253, 224, 71, 0.42)" : "rgba(180, 83, 9, 0.38)";
-				ctx.stroke(TRAFFIC_WIDE_PATH);
-				ctx.setLineDash([]);
+				if (cam.zoom >= .24) {
+					ctx.lineCap = "butt";
+					ctx.setLineDash([7, 9]);
+					ctx.lineWidth = Math.max(.8, .85 * invZ);
+					ctx.strokeStyle = isDark ? "rgba(203, 213, 225, 0.28)" : "rgba(100, 116, 139, 0.34)";
+					ctx.stroke(TRAFFIC_STD_PATH);
+					ctx.setLineDash([10, 10]);
+					ctx.lineWidth = Math.max(1, 1.15 * invZ);
+					ctx.strokeStyle = isDark ? "rgba(253, 224, 71, 0.42)" : "rgba(180, 83, 9, 0.38)";
+					ctx.stroke(TRAFFIC_WIDE_PATH);
+					ctx.setLineDash([]);
+				}
+				const showStdArrows = cam.zoom >= .26;
+				const aLen = Math.max(2.8, 3.6 * invZ);
+				const aHalfW = aLen * .62;
+				ctx.lineCap = "round";
+				ctx.lineJoin = "round";
+				ctx.lineWidth = Math.max(.95, 1.15 * invZ);
+				ctx.beginPath();
+				for (let i = 0; i < TRAFFIC_ARROW_ANCHORS.length; i += 5) {
+					if (!(TRAFFIC_ARROW_ANCHORS[i + 4] === 1)) continue;
+					const ax = TRAFFIC_ARROW_ANCHORS[i];
+					const az = TRAFFIC_ARROW_ANCHORS[i + 1];
+					if (ax < viewMinX || ax > viewMaxX || az < viewMinZ || az > viewMaxZ) continue;
+					const cosA = TRAFFIC_ARROW_ANCHORS[i + 2];
+					const sinA = TRAFFIC_ARROW_ANCHORS[i + 3];
+					const tipX = ax + cosA * aLen * .55;
+					const tipZ = az + sinA * aLen * .55;
+					const baseX = ax - cosA * aLen * .45;
+					const baseZ = az - sinA * aLen * .45;
+					const perpX = -sinA * aHalfW;
+					const perpZ = cosA * aHalfW;
+					ctx.moveTo(baseX + perpX, baseZ + perpZ);
+					ctx.lineTo(tipX, tipZ);
+					ctx.lineTo(baseX - perpX, baseZ - perpZ);
+				}
+				ctx.strokeStyle = isDark ? "rgba(253, 224, 71, 0.62)" : "rgba(146, 64, 14, 0.58)";
+				ctx.stroke();
+				if (showStdArrows) {
+					const sLen = aLen * .85;
+					const sHalfW = sLen * .6;
+					ctx.beginPath();
+					for (let i = 0; i < TRAFFIC_ARROW_ANCHORS.length; i += 5) {
+						if (TRAFFIC_ARROW_ANCHORS[i + 4] === 1) continue;
+						const ax = TRAFFIC_ARROW_ANCHORS[i];
+						const az = TRAFFIC_ARROW_ANCHORS[i + 1];
+						if (ax < viewMinX || ax > viewMaxX || az < viewMinZ || az > viewMaxZ) continue;
+						const cosA = TRAFFIC_ARROW_ANCHORS[i + 2];
+						const sinA = TRAFFIC_ARROW_ANCHORS[i + 3];
+						const tipX = ax + cosA * sLen * .55;
+						const tipZ = az + sinA * sLen * .55;
+						const baseX = ax - cosA * sLen * .45;
+						const baseZ = az - sinA * sLen * .45;
+						const perpX = -sinA * sHalfW;
+						const perpZ = cosA * sHalfW;
+						ctx.moveTo(baseX + perpX, baseZ + perpZ);
+						ctx.lineTo(tipX, tipZ);
+						ctx.lineTo(baseX - perpX, baseZ - perpZ);
+					}
+					ctx.strokeStyle = isDark ? "rgba(203, 213, 225, 0.46)" : "rgba(71, 85, 105, 0.48)";
+					ctx.stroke();
+				}
 				ctx.restore();
 			}
 			if (s.activeRoute && s.activeRoute.points.length >= 2) {
 				const pts = s.activeRoute.points;
+				const splitAt = Math.max(0, s.traveledDistanceM || 0);
+				const traveledPts = [];
+				const remainingPts = [];
+				if (splitAt <= .5) for (let i = 0; i < pts.length; i++) remainingPts.push(pts[i]);
+				else {
+					let accumDist = 0;
+					let splitDone = false;
+					traveledPts.push(pts[0]);
+					for (let i = 0; i < pts.length - 1; i++) {
+						const a = pts[i];
+						const b = pts[i + 1];
+						const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+						if (!splitDone) {
+							if (accumDist + segLen >= splitAt && segLen > 1e-4) {
+								const t = Math.max(0, Math.min(1, (splitAt - accumDist) / segLen));
+								const splitPt = {
+									x: a.x + (b.x - a.x) * t,
+									z: a.z + (b.z - a.z) * t
+								};
+								traveledPts.push(splitPt);
+								remainingPts.push(splitPt);
+								remainingPts.push(b);
+								splitDone = true;
+							} else traveledPts.push(b);
+						} else remainingPts.push(b);
+						accumDist += segLen;
+					}
+					if (!splitDone && pts.length > 0) {
+						const last = pts[pts.length - 1];
+						remainingPts.push(last);
+					}
+				}
 				ctx.save();
 				ctx.lineCap = "round";
 				ctx.lineJoin = "round";
-				ctx.beginPath();
-				ctx.moveTo(pts[0].x, pts[0].z);
-				for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].z);
-				ctx.lineWidth = Math.max(7.2, 7 * invZ);
-				ctx.strokeStyle = isDark ? "#0B3A75" : "#1557B0";
-				ctx.stroke();
-				ctx.lineWidth = Math.max(4.4, 4.2 * invZ);
-				ctx.strokeStyle = isDark ? "#669DF6" : "#1A73E8";
-				ctx.stroke();
-				const stepEvery = 52 * invZ;
-				let accum = stepEvery * .5;
-				ctx.strokeStyle = isDark ? "#E8F0FE" : "#FFFFFF";
-				ctx.lineWidth = Math.max(1.3, 1.45 * invZ);
-				const chevSize = Math.max(2.6, 2.8 * invZ);
-				for (let i = 0; i < pts.length - 1; i++) {
-					const ax = pts[i].x;
-					const az = pts[i].z;
-					const bx = pts[i + 1].x;
-					const bz = pts[i + 1].z;
-					const dx = bx - ax;
-					const dz = bz - az;
-					const segLen = Math.hypot(dx, dz);
-					if (segLen < 1) continue;
-					const ux = dx / segLen;
-					const uz = dz / segLen;
-					let pos = accum;
-					while (pos <= segLen) {
-						const cx = ax + ux * pos;
-						const cz = az + uz * pos;
-						if (cx >= viewMinX && cx <= viewMaxX && cz >= viewMinZ && cz <= viewMaxZ) {
-							const ang = Math.atan2(uz, ux);
-							ctx.save();
-							ctx.translate(cx, cz);
-							ctx.rotate(ang);
-							ctx.beginPath();
-							ctx.moveTo(-chevSize * .65, -chevSize * .75);
-							ctx.lineTo(chevSize * .55, 0);
-							ctx.lineTo(-chevSize * .65, chevSize * .75);
-							ctx.stroke();
-							ctx.restore();
-						}
-						pos += stepEvery;
-					}
-					accum = pos - segLen;
-				}
-				if (s.nextTurnPoint) {
-					const nt = s.nextTurnPoint;
-					const ntr = Math.max(5.5, 6.5 * invZ);
+				if (traveledPts.length >= 2) {
 					ctx.beginPath();
-					ctx.arc(nt.x, nt.z, ntr, 0, Math.PI * 2);
+					ctx.moveTo(traveledPts[0].x, traveledPts[0].z);
+					for (let i = 1; i < traveledPts.length; i++) ctx.lineTo(traveledPts[i].x, traveledPts[i].z);
+					ctx.lineWidth = Math.max(5.8, 5.6 * invZ);
+					ctx.strokeStyle = isDark ? "rgba(71, 85, 105, 0.55)" : "rgba(100, 116, 139, 0.42)";
+					ctx.stroke();
+					ctx.lineWidth = Math.max(3.4, 3.2 * invZ);
+					ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.65)" : "rgba(148, 163, 184, 0.78)";
+					ctx.stroke();
+				}
+				if (remainingPts.length >= 2) {
+					ctx.beginPath();
+					ctx.moveTo(remainingPts[0].x, remainingPts[0].z);
+					for (let i = 1; i < remainingPts.length; i++) ctx.lineTo(remainingPts[i].x, remainingPts[i].z);
+					ctx.lineWidth = Math.max(7.2, 7 * invZ);
+					ctx.strokeStyle = isDark ? "#0B3A75" : "#1557B0";
+					ctx.stroke();
+					ctx.lineWidth = Math.max(4.4, 4.2 * invZ);
+					ctx.strokeStyle = isDark ? "#669DF6" : "#1A73E8";
+					ctx.stroke();
+					const stepEvery = 52 * invZ;
+					let accum = stepEvery * .5;
+					ctx.strokeStyle = isDark ? "#E8F0FE" : "#FFFFFF";
+					ctx.lineWidth = Math.max(1.3, 1.45 * invZ);
+					const chevSize = Math.max(2.6, 2.8 * invZ);
+					for (let i = 0; i < remainingPts.length - 1; i++) {
+						const ax = remainingPts[i].x;
+						const az = remainingPts[i].z;
+						const bx = remainingPts[i + 1].x;
+						const bz = remainingPts[i + 1].z;
+						const dx = bx - ax;
+						const dz = bz - az;
+						const segLen = Math.hypot(dx, dz);
+						if (segLen < 1) continue;
+						const ux = dx / segLen;
+						const uz = dz / segLen;
+						let pos = accum;
+						while (pos <= segLen) {
+							const cx = ax + ux * pos;
+							const cz = az + uz * pos;
+							if (cx >= viewMinX && cx <= viewMaxX && cz >= viewMinZ && cz <= viewMaxZ) {
+								const ang = Math.atan2(uz, ux);
+								ctx.save();
+								ctx.translate(cx, cz);
+								ctx.rotate(ang);
+								ctx.beginPath();
+								ctx.moveTo(-chevSize * .65, -chevSize * .75);
+								ctx.lineTo(chevSize * .55, 0);
+								ctx.lineTo(-chevSize * .65, chevSize * .75);
+								ctx.stroke();
+								ctx.restore();
+							}
+							pos += stepEvery;
+						}
+						accum = pos - segLen;
+					}
+				}
+				if (s.nextTurnStep) {
+					const nt = s.nextTurnStep;
+					const ntr = Math.max(6.8, 7.8 * invZ);
+					ctx.save();
+					ctx.translate(nt.x, nt.z);
+					ctx.beginPath();
+					ctx.arc(0, 0, ntr, 0, Math.PI * 2);
 					ctx.fillStyle = "#F59E0B";
 					ctx.fill();
 					ctx.lineWidth = Math.max(2, 2.2 * invZ);
 					ctx.strokeStyle = "#FFFFFF";
 					ctx.stroke();
+					if (nt.outgoingAngleRad !== void 0) {
+						ctx.rotate(nt.outgoingAngleRad);
+						const ar = ntr * .52;
+						ctx.beginPath();
+						ctx.moveTo(-ar * .75, 0);
+						ctx.lineTo(ar * .7, 0);
+						ctx.moveTo(ar * .15, -ar * .55);
+						ctx.lineTo(ar * .78, 0);
+						ctx.lineTo(ar * .15, ar * .55);
+						ctx.strokeStyle = "#FFFFFF";
+						ctx.lineWidth = Math.max(1.8, 2 * invZ);
+						ctx.stroke();
+					}
+					ctx.restore();
 				}
 				ctx.restore();
 			}
@@ -182399,7 +183189,7 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 		const sy = clientY - rect.top;
 		const s = stateRef.current;
 		const cam = camRef.current;
-		const centerYOffset = s.followCar && s.headingUp ? rect.height * .56 : rect.height * .5;
+		const centerYOffset = s.followCar && s.headingUp ? s.activeRoute ? rect.height * .62 : rect.height * .57 : rect.height * .5;
 		const dx = sx - rect.width / 2;
 		const dy = sy - centerYOffset;
 		const cos = Math.cos(-cam.rotationRad);
@@ -182423,7 +183213,7 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 			const sx = clientX - rect.left;
 			const sy = clientY - rect.top;
 			const s = stateRef.current;
-			const centerYOffset = s.followCar && s.headingUp ? rect.height * .56 : rect.height * .5;
+			const centerYOffset = s.followCar && s.headingUp ? s.activeRoute ? rect.height * .62 : rect.height * .57 : rect.height * .5;
 			const dx = sx - rect.width / 2;
 			const dy = sy - centerYOffset;
 			const cos = Math.cos(-cam.rotationRad);
@@ -182489,6 +183279,7 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 				}
 			}
 			if (g.lastPinchDist && g.lastPinchDist > 0) {
+				if (stateRef.current.followCar && stateRef.current.headingUp) manualDriveZoomRef.current = true;
 				const scale = dist / g.lastPinchDist;
 				zoomAtScreenPoint(mid.x, mid.y, camRef.current.zoom * scale);
 			}
@@ -182549,6 +183340,7 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 						};
 					} else {
 						flyTargetRef.current = null;
+						if (stateRef.current.headingUp) manualDriveZoomRef.current = true;
 						camRef.current.zoom = nextZoom;
 					}
 				} else flyTargetRef.current = {
@@ -182625,6 +183417,7 @@ var VectorMapCanvas = ({ theme, unit, frame, layers, selectedPin, activeRoute, n
 	const handleWheel = (e) => {
 		flyTargetRef.current = null;
 		followZoomTargetRef.current = null;
+		if (stateRef.current.followCar && stateRef.current.headingUp) manualDriveZoomRef.current = true;
 		const factor = e.deltaY < 0 ? 1.16 : .86;
 		zoomAtScreenPoint(e.clientX, e.clientY, camRef.current.zoom * factor);
 	};
@@ -182755,7 +183548,9 @@ var STORAGE_KEYS = {
 	theme: "pgps_theme",
 	unit: "pgps_unit",
 	wsHost: "pgps_ws_host",
-	wsPort: "pgps_ws_port"
+	wsPort: "pgps_ws_port",
+	allowShortcuts: "pgps_allow_shortcuts",
+	voiceEnabled: "pgps_voice_enabled"
 };
 function App() {
 	const [theme, setTheme] = (0, import_react.useState)(() => {
@@ -182805,7 +183600,16 @@ function App() {
 	const [destination, setDestination] = (0, import_react.useState)(null);
 	const [activeRoute, setActiveRoute] = (0, import_react.useState)(null);
 	const [stepsOpen, setStepsOpen] = (0, import_react.useState)(false);
+	const [allowShortcuts, setAllowShortcuts] = (0, import_react.useState)(() => {
+		return localStorage.getItem(STORAGE_KEYS.allowShortcuts) !== "false";
+	});
+	const [voiceEnabled, setVoiceEnabled] = (0, import_react.useState)(() => {
+		return localStorage.getItem(STORAGE_KEYS.voiceEnabled) === "true";
+	});
+	const [reroutingNotice, setReroutingNotice] = (0, import_react.useState)(false);
 	const lastRerouteAtRef = (0, import_react.useRef)(0);
+	const rerouteTimerRef = (0, import_react.useRef)(null);
+	const lastSpokenKeyRef = (0, import_react.useRef)("");
 	(0, import_react.useEffect)(() => {
 		const root = document.documentElement;
 		if (theme === "dark") root.classList.add("dark");
@@ -182821,6 +183625,15 @@ function App() {
 	(0, import_react.useEffect)(() => {
 		localStorage.setItem(STORAGE_KEYS.wsPort, wsPort);
 	}, [wsPort]);
+	(0, import_react.useEffect)(() => {
+		localStorage.setItem(STORAGE_KEYS.allowShortcuts, String(allowShortcuts));
+	}, [allowShortcuts]);
+	(0, import_react.useEffect)(() => {
+		localStorage.setItem(STORAGE_KEYS.voiceEnabled, String(voiceEnabled));
+		if (!voiceEnabled && typeof window !== "undefined" && "speechSynthesis" in window) try {
+			window.speechSynthesis.cancel();
+		} catch {}
+	}, [voiceEnabled]);
 	const { frame, status, lastError, pushFrame } = useGpsTelemetry({
 		wsEnabled,
 		wsHost,
@@ -182912,15 +183725,26 @@ function App() {
 			seq: s.seq + 1
 		}));
 	}, []);
+	const speakPrompt = (0, import_react.useCallback)((text) => {
+		if (!voiceEnabled || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+		try {
+			window.speechSynthesis.cancel();
+			const utterance = new SpeechSynthesisUtterance(text);
+			utterance.rate = 1.04;
+			window.speechSynthesis.speak(utterance);
+		} catch {}
+	}, [voiceEnabled]);
 	const startNavigation = (0, import_react.useCallback)((dest, previewRoute = true) => {
 		setDestination(dest);
-		const computed = findFastestRoute(frame.x, frame.z, frame.y, dest);
+		const computed = findFastestRoute(frame.x, frame.z, frame.y, dest, { allowShortcuts });
 		setActiveRoute(computed);
 		setStepsOpen(false);
 		lastRerouteAtRef.current = Date.now();
+		lastSpokenKeyRef.current = "";
 		setInspected(null);
 		if (computed && previewRoute) fitRouteBounds(computed);
 	}, [
+		allowShortcuts,
 		fitRouteBounds,
 		frame.x,
 		frame.y,
@@ -182930,14 +183754,37 @@ function App() {
 		setDestination(null);
 		setActiveRoute(null);
 		setStepsOpen(false);
+		setReroutingNotice(false);
+		lastSpokenKeyRef.current = "";
+		if (typeof window !== "undefined" && "speechSynthesis" in window) try {
+			window.speechSynthesis.cancel();
+		} catch {}
 	}, []);
+	const toggleAllowShortcuts = (0, import_react.useCallback)(() => {
+		const nextVal = !allowShortcuts;
+		setAllowShortcuts(nextVal);
+		if (destination) {
+			const updated = findFastestRoute(frame.x, frame.z, frame.y, destination, { allowShortcuts: nextVal });
+			if (updated) {
+				setActiveRoute(updated);
+				lastSpokenKeyRef.current = "";
+			}
+		}
+	}, [
+		allowShortcuts,
+		destination,
+		frame.x,
+		frame.y,
+		frame.z
+	]);
 	const routeProgress = (0, import_react.useMemo)(() => {
 		if (!activeRoute) return null;
-		return computeRouteProgress(activeRoute, frame.x, frame.z, frame.speedMps);
+		return computeRouteProgress(activeRoute, frame.x, frame.z, frame.speedMps, frame.y);
 	}, [
 		activeRoute,
 		frame.speedMps,
 		frame.x,
+		frame.y,
 		frame.z
 	]);
 	(0, import_react.useEffect)(() => {
@@ -182946,16 +183793,62 @@ function App() {
 		const now = Date.now();
 		if (now - lastRerouteAtRef.current < 600) return;
 		lastRerouteAtRef.current = now;
-		const updated = findFastestRoute(frame.x, frame.z, frame.y, destination);
-		if (updated) setActiveRoute(updated);
+		const updated = findFastestRoute(frame.x, frame.z, frame.y, destination, { allowShortcuts });
+		if (updated) {
+			setActiveRoute(updated);
+			lastSpokenKeyRef.current = "";
+			setReroutingNotice(true);
+			if (rerouteTimerRef.current) window.clearTimeout(rerouteTimerRef.current);
+			rerouteTimerRef.current = window.setTimeout(() => setReroutingNotice(false), 1500);
+			speakPrompt("Rerouting");
+		}
 	}, [
 		activeRoute,
+		allowShortcuts,
 		destination,
 		frame.x,
 		frame.y,
 		frame.z,
-		routeProgress
+		routeProgress,
+		speakPrompt
 	]);
+	(0, import_react.useEffect)(() => {
+		if (!voiceEnabled || !routeProgress || !destination) return;
+		if (routeProgress.arrived) {
+			const key = `arrived_${destination.name}`;
+			if (lastSpokenKeyRef.current !== key) {
+				lastSpokenKeyRef.current = key;
+				speakPrompt(`You have arrived at ${destination.name}`);
+			}
+			return;
+		}
+		const d = routeProgress.distanceToNextStepM;
+		const idx = routeProgress.nextStepIndex;
+		if (d <= 130) {
+			const key = `near_${idx}`;
+			if (lastSpokenKeyRef.current !== key) {
+				lastSpokenKeyRef.current = key;
+				speakPrompt(routeProgress.nextStep.instruction);
+			}
+		} else if (d <= 450) {
+			const key = `prep_${idx}`;
+			if (lastSpokenKeyRef.current !== key && lastSpokenKeyRef.current !== `near_${idx}`) {
+				lastSpokenKeyRef.current = key;
+				speakPrompt(`In ${formatRouteDistance(d, unit)}, ${routeProgress.nextStep.instruction}`);
+			}
+		}
+	}, [
+		destination,
+		routeProgress,
+		speakPrompt,
+		unit,
+		voiceEnabled
+	]);
+	(0, import_react.useEffect)(() => {
+		return () => {
+			if (rerouteTimerRef.current) window.clearTimeout(rerouteTimerRef.current);
+		};
+	}, []);
 	const handleToggleLayer = (0, import_react.useCallback)((key) => {
 		setLayers((prev) => ({
 			...prev,
@@ -182980,8 +183873,10 @@ function App() {
 		});
 	}, []);
 	const handleRouteSearchLocation = (0, import_react.useCallback)((loc) => {
+		const lookup = lookupRoadAt(loc.x, loc.z);
 		startNavigation({
 			x: loc.x,
+			y: lookup.elevationY,
 			z: loc.z,
 			name: loc.name,
 			subtitle: loc.subtitle,
@@ -182993,9 +183888,10 @@ function App() {
 	const statusText = status === "connected" ? frame.inGame ? "Wi-Fi GPS Live" : "Connected · In Menu" : status === "connecting" ? "Connecting" : status === "disconnected" ? "Reconnecting" : "GPS Standby";
 	const hudPrimaryTitle = status === "connected" && !frame.inGame ? "In Menu · Standby" : liveRoad.streetName;
 	const isDriveViewActive = followCar && headingUp;
-	const nextTurnPoint = routeProgress && !routeProgress.arrived ? {
+	const nextTurnStep = routeProgress && !routeProgress.arrived ? {
 		x: routeProgress.nextStep.x,
-		z: routeProgress.nextStep.z
+		z: routeProgress.nextStep.z,
+		outgoingAngleRad: routeProgress.nextStep.outgoingAngleRad
 	} : null;
 	const inspectedTitle = inspected?.collectibleLabel ?? inspected?.poi?.name ?? inspected?.lookup.streetName ?? "";
 	const inspectedDistM = inspected ? Math.hypot(inspected.x - frame.x, inspected.z - frame.z) : 0;
@@ -183013,7 +183909,8 @@ function App() {
 					label: inspectedTitle
 				} : null,
 				activeRoute,
-				nextTurnPoint,
+				traveledDistanceM: routeProgress?.traveledDistanceM ?? 0,
+				nextTurnStep,
 				followCar,
 				headingUp,
 				zoomSignal,
@@ -183268,7 +184165,7 @@ function App() {
 										speedMps: 0
 									});
 									if (destination) {
-										const updated = findFastestRoute(inspected.x, inspected.z, inspected.lookup.elevationY, destination);
+										const updated = findFastestRoute(inspected.x, inspected.z, inspected.lookup.elevationY, destination, { allowShortcuts });
 										if (updated) setActiveRoute(updated);
 									}
 									setFollowCar(true);
@@ -183280,31 +184177,67 @@ function App() {
 					}), destination && activeRoute && routeProgress && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "pointer-events-auto w-full rounded-2xl bg-emerald-700/95 dark:bg-emerald-900/95 backdrop-blur-md border border-emerald-500/75 dark:border-emerald-700/80 text-white shadow-xl px-3.5 py-3",
 						children: [
-							stepsOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "mb-2.5 pb-2 border-b border-white/15 max-h-44 overflow-y-auto overscroll-contain space-y-1",
-								children: activeRoute.steps.map((step, idx) => {
-									const isCurrent = !routeProgress.arrived && step.x === routeProgress.nextStep.x && step.z === routeProgress.nextStep.z && step.instruction === routeProgress.nextStep.instruction;
-									return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: `flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs ${isCurrent ? "bg-white/18 font-semibold" : "text-emerald-50/90"}`,
+							stepsOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "mb-2.5 pb-2 border-b border-white/15",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "mb-1.5 flex items-center justify-between gap-2 px-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "text-[11px] font-semibold text-emerald-100/85",
 										children: [
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "w-6 h-6 rounded-md bg-white/15 flex items-center justify-center shrink-0",
-												children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManeuverIcon, {
-													type: step.type,
-													size: "sm"
-												})
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "min-w-0 flex-1 truncate",
-												children: step.instruction
-											}),
-											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "text-[11px] font-mono-tabular text-emerald-100/80 shrink-0",
-												children: formatRouteDistance(step.distanceFromStartM, unit)
-											})
+											"Turn-by-Turn (",
+											activeRoute.steps.length,
+											" steps)"
 										]
-									}, `${idx}_${step.distanceFromStartM}`);
-								})
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: toggleAllowShortcuts,
+										"aria-pressed": allowShortcuts,
+										className: `min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold whitespace-nowrap flex items-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${allowShortcuts ? "bg-white/20 text-white hover:bg-white/28" : "bg-white/8 text-emerald-100/80 hover:bg-white/16"}`,
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Zap, { className: "w-3 h-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { children: ["Shortcuts: ", allowShortcuts ? "On" : "Off"] })]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "max-h-44 overflow-y-auto overscroll-contain space-y-1",
+									children: activeRoute.steps.map((step, idx) => {
+										const isCurrent = !routeProgress.arrived && idx === routeProgress.nextStepIndex;
+										return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											onClick: () => {
+												setFollowCar(false);
+												setHeadingUp(false);
+												setFocusSignal((s) => ({
+													x: step.x,
+													z: step.z,
+													zoom: .62,
+													seq: s.seq + 1
+												}));
+											},
+											className: `w-full min-h-[42px] text-left flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${isCurrent ? "bg-white/18 font-semibold text-white" : "text-emerald-50/90 hover:bg-white/10"}`,
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "w-6 h-6 rounded-md bg-white/15 flex items-center justify-center shrink-0",
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManeuverIcon, {
+														type: step.type,
+														size: "sm"
+													})
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "min-w-0 flex-1",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+														className: "truncate",
+														children: step.instruction
+													}), step.hint && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+														className: "text-[10px] text-emerald-100/75 truncate",
+														children: step.hint
+													})]
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "text-[11px] font-mono-tabular text-emerald-100/80 shrink-0",
+													children: formatRouteDistance(step.distanceFromStartM, unit)
+												})
+											]
+										}, `${idx}_${step.distanceFromStartM}`);
+									})
+								})]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "flex items-start gap-3",
@@ -183316,9 +184249,18 @@ function App() {
 									children: [
 										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 											className: "flex items-baseline justify-between gap-2",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "text-sm font-bold font-mono-tabular text-white",
-												children: routeProgress.arrived ? "Arrived" : formatRouteDistance(routeProgress.distanceToNextStepM, unit)
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex items-baseline gap-1.5 min-w-0",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "text-sm font-bold font-mono-tabular text-white shrink-0",
+													children: routeProgress.arrived ? "Arrived" : formatRouteDistance(routeProgress.distanceToNextStepM, unit)
+												}), !routeProgress.arrived && routeProgress.nextStep.hint && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+													className: "text-xs font-medium text-emerald-100/90 truncate",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+														"aria-hidden": "true",
+														children: "· "
+													}), routeProgress.nextStep.hint]
+												})]
 											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 												className: "text-[11px] font-medium font-mono-tabular text-emerald-100/90 shrink-0",
 												children: [
@@ -183333,18 +184275,42 @@ function App() {
 											className: "mt-0.5 text-xs sm:text-sm font-semibold text-white truncate",
 											children: routeProgress.arrived ? `Arrived at ${destination.name}` : routeProgress.nextStep.instruction
 										}),
-										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 											className: "mt-0.5 text-[11px] text-emerald-100/85 truncate",
-											children: [
-												"To ",
-												destination.name,
-												" · ",
-												activeRoute.steps.length,
-												" steps"
-											]
+											children: reroutingNotice ? "Recalculating fastest route…" : `To ${destination.name} · ${activeRoute.steps.length} steps`
 										})
 									]
 								})]
+							}),
+							!routeProgress.arrived && routeProgress.followingStep && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "mt-2 pt-1.5 border-t border-white/12 flex items-center gap-1.5 text-[11px] text-emerald-50/95 min-w-0",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-semibold text-emerald-100/80 shrink-0",
+										children: "Then"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										"aria-hidden": "true",
+										className: "text-emerald-200/60",
+										children: "·"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ManeuverIcon, {
+										type: routeProgress.followingStep.type,
+										size: "sm"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "truncate font-medium",
+										children: routeProgress.followingStep.instruction
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "mt-2.5 h-1 w-full rounded-full bg-white/18 overflow-hidden",
+								"aria-hidden": "true",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "h-full rounded-full bg-white/90 transition-[width] duration-300",
+									style: { width: `${Math.round(routeProgress.progressFraction * 100)}%` }
+								})
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "mt-2.5 pt-2.5 border-t border-white/15 flex items-center gap-1.5",
@@ -183352,28 +184318,43 @@ function App() {
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: enterDriveView,
-										className: `flex-1 min-h-[42px] sm:min-h-[38px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${isDriveViewActive ? "bg-white text-emerald-900 shadow-xs" : "bg-white/18 hover:bg-white/28 text-white"}`,
+										className: `flex-1 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${isDriveViewActive ? "bg-white text-emerald-900 shadow-xs" : "bg-white/18 hover:bg-white/28 text-white"}`,
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Navigation, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isDriveViewActive ? "Drive View On" : "Drive View" })]
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: () => fitRouteBounds(activeRoute),
-										className: "min-h-[42px] sm:min-h-[38px] px-2.5 rounded-xl bg-white/12 hover:bg-white/22 text-xs font-semibold text-white whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Maximize2, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: "Overview" })]
+										"aria-label": "Route overview",
+										title: "Fit full route overview",
+										className: "min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] px-2.5 rounded-xl bg-white/12 hover:bg-white/22 text-xs font-semibold text-white whitespace-nowrap shrink-0 flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Maximize2, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "hidden sm:inline",
+											children: "Overview"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => setVoiceEnabled((v) => !v),
+										"aria-pressed": voiceEnabled,
+										"aria-label": voiceEnabled ? "Mute voice guidance" : "Enable voice guidance",
+										title: voiceEnabled ? "Voice guidance on" : "Voice guidance muted",
+										className: `min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${voiceEnabled ? "bg-white text-emerald-900 shadow-xs" : "bg-white/12 hover:bg-white/22 text-white"}`,
+										children: voiceEnabled ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Volume2, { className: "w-4 h-4" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(VolumeX, { className: "w-4 h-4" })
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: () => setStepsOpen((v) => !v),
 										"aria-expanded": stepsOpen,
 										"aria-label": "Toggle turn-by-turn steps",
-										className: "min-h-[42px] sm:min-h-[38px] px-2.5 rounded-xl bg-white/12 hover:bg-white/22 text-xs font-semibold text-white whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white",
+										title: "Turn-by-turn steps & route options",
+										className: `min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] px-2.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${stepsOpen ? "bg-white text-emerald-900 shadow-xs" : "bg-white/12 hover:bg-white/22 text-white"}`,
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(List, { className: "w-3.5 h-3.5" }), stepsOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronUp, { className: "w-3.5 h-3.5" })]
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: clearNavigation,
 										"aria-label": "End navigation route",
-										className: "min-h-[42px] min-w-[42px] sm:min-h-[38px] sm:min-w-[38px] px-2.5 rounded-xl bg-rose-500/30 hover:bg-rose-500/45 text-xs font-semibold text-white whitespace-nowrap shrink-0 flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white",
+										className: "min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] px-2.5 rounded-xl bg-rose-500/35 hover:bg-rose-500/50 text-xs font-semibold text-white whitespace-nowrap shrink-0 flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 											className: "hidden sm:inline",
 											children: "End"
@@ -183391,6 +184372,12 @@ function App() {
 function ManeuverIcon({ type, size = "md" }) {
 	const cls = size === "sm" ? "w-3.5 h-3.5" : "w-5 h-5";
 	switch (type) {
+		case "exit_left": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveUpLeft, { className: cls });
+		case "exit_right": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(MoveUpRight, { className: cls });
+		case "merge_left": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Merge, { className: `${cls} -rotate-45` });
+		case "merge_right": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Merge, { className: `${cls} rotate-45` });
+		case "fork_left": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Split, { className: `${cls} -rotate-12` });
+		case "fork_right": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Split, { className: `${cls} rotate-12` });
 		case "slight_left": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowUpLeft, { className: cls });
 		case "left":
 		case "sharp_left": return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CornerUpLeft, { className: cls });
