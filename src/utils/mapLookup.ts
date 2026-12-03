@@ -1,4 +1,5 @@
 import { DISTRICTS, DISTRICT_LABELS } from '../data/paradiseBasemap';
+import { ROAD_CORNER_Y, sampleTerrainY } from '../data/paradiseElevationData';
 import {
   JUNCTION_STREETS,
   ROAD_SECTION_COUNT,
@@ -16,12 +17,34 @@ interface SpatialSectionEntry {
   cx: number;
   cz: number;
   y: number;
+  yGround: number;
   cls: RoadClass;
+  layer: number;
   isTunnel: boolean;
   streetRef: number;
 }
 
 const spatialGrid = new Map<string, SpatialSectionEntry[]>();
+
+export function interpolateRoadQuadY(quadIdx: number, px: number, pz: number): number {
+  const cOff = quadIdx * 5;
+  if (cOff + 3 >= ROAD_CORNER_Y.length) {
+    return ROAD_SECTION_DATA[quadIdx * ROAD_SECTION_STRIDE + 8];
+  }
+  const o = quadIdx * ROAD_SECTION_STRIDE;
+  let sumW = 0;
+  let sumWY = 0;
+  for (let k = 0; k < 4; k++) {
+    const dx = px - ROAD_SECTION_DATA[o + k * 2];
+    const dz = pz - ROAD_SECTION_DATA[o + k * 2 + 1];
+    const d2 = dx * dx + dz * dz;
+    if (d2 < 0.04) return ROAD_CORNER_Y[cOff + k];
+    const w = 1 / d2;
+    sumW += w;
+    sumWY += w * ROAD_CORNER_Y[cOff + k];
+  }
+  return sumW > 0 ? sumWY / sumW : ROAD_SECTION_DATA[o + 8];
+}
 
 (function buildSpatialIndex() {
   for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
@@ -38,9 +61,19 @@ const spatialGrid = new Map<string, SpatialSectionEntry[]>();
         ROAD_SECTION_DATA[o + 5] +
         ROAD_SECTION_DATA[o + 7]) *
       0.25;
-    const y = ROAD_SECTION_DATA[o + 8];
+    const cOff = i * 5;
+    const y =
+      cOff + 4 < ROAD_CORNER_Y.length
+        ? (ROAD_CORNER_Y[cOff] +
+            ROAD_CORNER_Y[cOff + 1] +
+            ROAD_CORNER_Y[cOff + 2] +
+            ROAD_CORNER_Y[cOff + 3]) *
+          0.25
+        : ROAD_SECTION_DATA[o + 8];
+    const yGround = cOff + 4 < ROAD_CORNER_Y.length ? ROAD_CORNER_Y[cOff + 4] : y;
     const meta = ROAD_SECTION_DATA[o + 9];
     const cls = CLS_LIST[(meta >> 4) & 7] ?? 'street';
+    const layer = Math.min(3, (meta >> 7) & 3);
     const isTunnel = Boolean((meta >> 9) & 1);
     const streetRef = ROAD_SECTION_DATA[o + 10];
 
@@ -50,7 +83,7 @@ const spatialGrid = new Map<string, SpatialSectionEntry[]>();
       bucket = [];
       spatialGrid.set(key, bucket);
     }
-    bucket.push({ idx: i, cx, cz, y, cls, isTunnel, streetRef });
+    bucket.push({ idx: i, cx, cz, y, yGround, cls, layer, isTunnel, streetRef });
   }
 })();
 
@@ -161,10 +194,12 @@ function findBestInRadius(
   z: number,
   y: number | undefined,
   radius: number
-): { entry: SpatialSectionEntry; dist2D: number } | null {
+): { entry: SpatialSectionEntry; dist2D: number; interpY: number; stackYList: number[] } | null {
   let bestEntry: SpatialSectionEntry | null = null;
   let bestScore = Infinity;
   let bestDist2D = Infinity;
+  let bestInterpY = 0;
+  const nearStackYs: number[] = [];
 
   for (let dx = -radius; dx <= radius; dx++) {
     for (let dz = -radius; dz <= radius; dz++) {
@@ -173,19 +208,26 @@ function findBestInRadius(
       for (let k = 0; k < list.length; k++) {
         const entry = list[k];
         const quadDist = distanceToRoadQuad(x, z, entry.idx);
+        const interpY = quadDist <= 42 ? interpolateRoadQuadY(entry.idx, x, z) : entry.y;
+        if (quadDist <= 22) {
+          nearStackYs.push(interpY);
+        }
         const centroidDist = Math.hypot(entry.cx - x, entry.cz - z);
-        const dy = typeof y === 'number' ? Math.abs(entry.y - y) * 9.0 : 0;
+        const dy = typeof y === 'number' ? Math.abs(interpY - y) * 9.0 : 0;
         const score = quadDist + dy + centroidDist * 0.04;
         if (score < bestScore) {
           bestScore = score;
           bestDist2D = quadDist;
+          bestInterpY = interpY;
           bestEntry = entry;
         }
       }
     }
   }
 
-  return bestEntry ? { entry: bestEntry, dist2D: bestDist2D } : null;
+  return bestEntry
+    ? { entry: bestEntry, dist2D: bestDist2D, interpY: bestInterpY, stackYList: nearStackYs }
+    : null;
 }
 
 export function lookupRoadAt(x: number, z: number, y?: number): RoadLookupResult {
@@ -209,21 +251,56 @@ export function lookupRoadAt(x: number, z: number, y?: number): RoadLookupResult
       districtId,
       districtName,
       roadClass: 'street',
-      elevationY: y ?? 0,
+      elevationY: y ?? sampleTerrainY(x, z),
       isTunnel: false,
       distanceM: 999,
     };
   }
 
-  const { entry, dist2D } = match;
+  const { entry, dist2D, interpY, stackYList } = match;
+  const effectiveGroundY = entry.yGround > -12.5 ? entry.yGround : sampleTerrainY(x, z);
+  const clearance = interpY - effectiveGroundY;
+  const bridgeClearanceM =
+    !entry.isTunnel && (clearance > 3.5 || (entry.layer > 0 && clearance > 1.8))
+      ? Math.round(clearance * 10) / 10
+      : undefined;
+
+  let stackLevel: number | undefined;
+  let stackTotal: number | undefined;
+  if (dist2D <= 22 && stackYList.length >= 2) {
+    const sorted = stackYList.slice().sort((a, b) => a - b);
+    const decks: number[] = [];
+    for (let i = 0; i < sorted.length; i++) {
+      if (decks.length === 0 || sorted[i] - decks[decks.length - 1] >= 5.0) {
+        decks.push(sorted[i]);
+      }
+    }
+    if (decks.length >= 2) {
+      let closestDeckIdx = 0;
+      let closestDiff = Infinity;
+      for (let d = 0; d < decks.length; d++) {
+        const diff = Math.abs(decks[d] - interpY);
+        if (diff < closestDiff) {
+          closestDiff = diff;
+          closestDeckIdx = d;
+        }
+      }
+      stackTotal = decks.length;
+      stackLevel = closestDeckIdx + 1;
+    }
+  }
+
   return {
     streetName: resolveStreetName(entry.streetRef, entry.cls, entry.isTunnel, entry.cx, entry.cz),
     districtId,
     districtName,
     roadClass: entry.cls,
-    elevationY: entry.y,
+    elevationY: interpY,
     isTunnel: entry.isTunnel,
     distanceM: dist2D,
+    stackLevel,
+    stackTotal,
+    bridgeClearanceM,
   };
 }
 

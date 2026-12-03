@@ -34,6 +34,7 @@ import { MapCameraControls, MapUtilityControls } from './components/MapControls'
 import { VectorMapCanvas } from './components/VectorMapCanvas';
 import { POI_CATEGORY_META } from './data/paradisePOIs';
 import { useGpsTelemetry } from './hooks/useGpsTelemetry';
+import { useWakeLock } from './hooks/useWakeLock';
 import {
   ComputedRoute,
   DriveTheme,
@@ -59,6 +60,7 @@ const STORAGE_KEYS = {
   wsPort: 'pgps_ws_port',
   allowShortcuts: 'pgps_allow_shortcuts',
   voiceEnabled: 'pgps_voice_enabled',
+  view25D: 'pgps_view25d',
 };
 
 interface InspectedPoint {
@@ -100,6 +102,9 @@ export default function App() {
 
   const [followCar, setFollowCar] = useState(true);
   const [headingUp, setHeadingUp] = useState(false);
+  const [view25D, setView25D] = useState<boolean>(
+    () => localStorage.getItem(STORAGE_KEYS.view25D) !== 'false'
+  );
   const [zoomSignal, setZoomSignal] = useState({ delta: 0, seq: 0 });
   const [overviewSignal, setOverviewSignal] = useState(0);
   const [focusSignal, setFocusSignal] = useState({ x: 0, z: 0, zoom: 0.45, seq: 0 });
@@ -152,6 +157,10 @@ export default function App() {
   }, [allowShortcuts]);
 
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.view25D, String(view25D));
+  }, [view25D]);
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.voiceEnabled, String(voiceEnabled));
     if (!voiceEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -167,6 +176,8 @@ export default function App() {
     wsHost,
     wsPort,
   });
+
+  useWakeLock(Boolean(activeRoute) || wsEnabled || (followCar && headingUp));
 
   // Auto-connect when served directly by the mod's built-in HTTP server (http://<PC-IP>:8765/)
   useEffect(() => {
@@ -215,6 +226,8 @@ export default function App() {
       } else if (e.key === 'h' || e.key === 'H') {
         setFollowCar(true);
         setHeadingUp((h) => !h);
+      } else if (e.key === 'v' || e.key === 'V') {
+        setView25D((v) => !v);
       } else if (e.key === 'Escape') {
         setInspected(null);
         setStepsOpen(false);
@@ -273,7 +286,11 @@ export default function App() {
   const startNavigation = useCallback(
     (dest: RouteDestination, previewRoute = true) => {
       setDestination(dest);
-      const computed = findFastestRoute(frame.x, frame.z, frame.y, dest, { allowShortcuts });
+      const computed = findFastestRoute(frame.x, frame.z, frame.y, dest, {
+        allowShortcuts,
+        headingDeg: frame.headingDeg,
+        speedMps: frame.speedMps,
+      });
       setActiveRoute(computed);
       setStepsOpen(false);
       lastRerouteAtRef.current = Date.now();
@@ -283,7 +300,7 @@ export default function App() {
         fitRouteBounds(computed);
       }
     },
-    [allowShortcuts, fitRouteBounds, frame.x, frame.y, frame.z]
+    [allowShortcuts, fitRouteBounds, frame.headingDeg, frame.speedMps, frame.x, frame.y, frame.z]
   );
 
   const clearNavigation = useCallback(() => {
@@ -307,20 +324,22 @@ export default function App() {
     if (destination) {
       const updated = findFastestRoute(frame.x, frame.z, frame.y, destination, {
         allowShortcuts: nextVal,
+        headingDeg: frame.headingDeg,
+        speedMps: frame.speedMps,
       });
       if (updated) {
         setActiveRoute(updated);
         lastSpokenKeyRef.current = '';
       }
     }
-  }, [allowShortcuts, destination, frame.x, frame.y, frame.z]);
+  }, [allowShortcuts, destination, frame.headingDeg, frame.speedMps, frame.x, frame.y, frame.z]);
 
   const routeProgress = useMemo(() => {
     if (!activeRoute) return null;
     return computeRouteProgress(activeRoute, frame.x, frame.z, frame.speedMps, frame.y);
   }, [activeRoute, frame.speedMps, frame.x, frame.y, frame.z]);
 
-  // Auto-reroute when car leaves the active route corridor (> 65m off-path)
+  // Auto-reroute when car leaves the active route corridor (> 65m off-path or wrong vertical deck)
   useEffect(() => {
     if (!destination || !activeRoute || !routeProgress || routeProgress.arrived) return;
     if (routeProgress.distanceToRouteM <= 65) return;
@@ -329,16 +348,31 @@ export default function App() {
     if (now - lastRerouteAtRef.current < 600) return;
     lastRerouteAtRef.current = now;
 
-    const updated = findFastestRoute(frame.x, frame.z, frame.y, destination, { allowShortcuts });
+    const updated = findFastestRoute(frame.x, frame.z, frame.y, destination, {
+      allowShortcuts,
+      headingDeg: frame.headingDeg,
+      speedMps: frame.speedMps,
+    });
     if (updated) {
       setActiveRoute(updated);
       lastSpokenKeyRef.current = '';
       setReroutingNotice(true);
       if (rerouteTimerRef.current) window.clearTimeout(rerouteTimerRef.current);
-      rerouteTimerRef.current = window.setTimeout(() => setReroutingNotice(false), 1500);
-      speakPrompt('Rerouting');
+      rerouteTimerRef.current = window.setTimeout(() => setReroutingNotice(false), 1600);
+      speakPrompt(routeProgress.isOffRouteVertically ? 'Wrong level, rerouting' : 'Rerouting');
     }
-  }, [activeRoute, allowShortcuts, destination, frame.x, frame.y, frame.z, routeProgress, speakPrompt]);
+  }, [
+    activeRoute,
+    allowShortcuts,
+    destination,
+    frame.headingDeg,
+    frame.speedMps,
+    frame.x,
+    frame.y,
+    frame.z,
+    routeProgress,
+    speakPrompt,
+  ]);
 
   // Hands-free voice prompts for upcoming turns & arrival
   useEffect(() => {
@@ -385,7 +419,8 @@ export default function App() {
     setFollowCar(false);
     setHeadingUp(false);
     setFocusSignal((s) => ({ x: loc.x, z: loc.z, zoom: loc.zoom, seq: s.seq + 1 }));
-    const lookup = lookupRoadAt(loc.x, loc.z);
+    const targetY = loc.y ?? loc.poi?.y;
+    const lookup = lookupRoadAt(loc.x, loc.z, targetY);
     setInspected({
       x: loc.x,
       z: loc.z,
@@ -396,11 +431,12 @@ export default function App() {
 
   const handleRouteSearchLocation = useCallback(
     (loc: SearchableLocation) => {
-      const lookup = lookupRoadAt(loc.x, loc.z);
+      const targetY = loc.y ?? loc.poi?.y;
+      const lookup = lookupRoadAt(loc.x, loc.z, targetY);
       startNavigation(
         {
           x: loc.x,
-          y: lookup.elevationY,
+          y: targetY ?? lookup.elevationY,
           z: loc.z,
           name: loc.name,
           subtitle: loc.subtitle,
@@ -435,13 +471,17 @@ export default function App() {
     routeProgress && !routeProgress.arrived
       ? {
           x: routeProgress.nextStep.x,
+          y: routeProgress.nextStep.y,
           z: routeProgress.nextStep.z,
           outgoingAngleRad: routeProgress.nextStep.outgoingAngleRad,
+          branchAnglesRad: routeProgress.nextStep.branchAnglesRad,
+          isComplexJunction: routeProgress.nextStep.isComplexJunction,
         }
       : null;
 
   const inspectedTitle =
     inspected?.collectibleLabel ?? inspected?.poi?.name ?? inspected?.lookup.streetName ?? '';
+  const inspectedY = inspected ? (inspected.poi?.y ?? inspected.lookup.elevationY) : 0;
   const inspectedDistM = inspected
     ? Math.hypot(inspected.x - frame.x, inspected.z - frame.z)
     : 0;
@@ -458,6 +498,7 @@ export default function App() {
           inspected
             ? {
                 x: inspected.x,
+                y: inspectedY,
                 z: inspected.z,
                 label: inspectedTitle,
               }
@@ -465,9 +506,13 @@ export default function App() {
         }
         activeRoute={activeRoute}
         traveledDistanceM={routeProgress?.traveledDistanceM ?? 0}
+        nextTurnDistanceM={
+          routeProgress && !routeProgress.arrived ? routeProgress.distanceToNextStepM : undefined
+        }
         nextTurnStep={nextTurnStep}
         followCar={followCar}
         headingUp={headingUp}
+        view25D={view25D}
         zoomSignal={zoomSignal}
         overviewSignal={overviewSignal}
         focusSignal={focusSignal}
@@ -494,7 +539,7 @@ export default function App() {
         />
 
         {/* Neutral Live GPS Telemetry Card */}
-        <div className="pointer-events-auto rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-sm px-3.5 py-2">
+        <div className="pointer-events-auto rounded-2xl bg-[var(--md-surface)]/95 border border-[var(--md-outline)] shadow-sm px-3.5 py-2">
           <div className="flex items-center justify-between gap-2.5">
             <div className="min-w-0">
               <div className="text-xs sm:text-sm font-semibold text-[var(--md-on-surface)] truncate">
@@ -508,6 +553,27 @@ export default function App() {
                   />
                 )}
                 <span className="truncate">{liveRoad.districtName}</span>
+                {(liveRoad.isTunnel || routeProgress?.inTunnel) && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="shrink-0">Tunnel</span>
+                  </>
+                )}
+                {liveRoad.stackTotal && liveRoad.stackTotal >= 2 && liveRoad.stackLevel ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tabular shrink-0 font-medium text-[var(--md-on-surface)]/85">
+                      Deck {liveRoad.stackLevel}/{liveRoad.stackTotal}
+                    </span>
+                  </>
+                ) : liveRoad.bridgeClearanceM && liveRoad.bridgeClearanceM >= 4 ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tabular shrink-0">
+                      Bridge +{Math.round(liveRoad.bridgeClearanceM)}m
+                    </span>
+                  </>
+                ) : null}
                 <span aria-hidden="true">·</span>
                 <span className="font-mono-tabular shrink-0">
                   {Math.round(frame.x)}, {Math.round(frame.y)}, {Math.round(frame.z)}
@@ -610,10 +676,12 @@ export default function App() {
           <MapCameraControls
             followCar={followCar}
             headingUp={headingUp}
+            view25D={view25D}
             onToggleHeadingUp={() => {
               setFollowCar(true);
               setHeadingUp((h) => !h);
             }}
+            onToggle25D={() => setView25D((v) => !v)}
             onRecenter={() => setFollowCar(true)}
             onOverviewCity={() => {
               setFollowCar(false);
@@ -628,7 +696,7 @@ export default function App() {
         {/* Bottom-Left Stack: Coordinate/POI Inspector + Green Drive View Tile */}
         <div className="order-2 sm:order-1 flex flex-col items-start gap-2 w-full sm:w-96 max-w-md">
           {inspected && (
-            <div className="pointer-events-auto w-full rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-lg px-3.5 py-2.5">
+            <div className="pointer-events-auto w-full rounded-2xl bg-[var(--md-surface)]/96 border border-[var(--md-outline)] shadow-lg px-3.5 py-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-[var(--md-on-surface)] truncate">
@@ -638,13 +706,31 @@ export default function App() {
                     {inspected.poi
                       ? `${POI_CATEGORY_META[inspected.poi.type].label} · ${inspected.lookup.districtName}`
                       : inspected.lookup.districtName}
+                    {inspected.lookup.stackTotal &&
+                    inspected.lookup.stackTotal >= 2 &&
+                    inspected.lookup.stackLevel ? (
+                      <>
+                        <span aria-hidden="true"> · </span>
+                        <span className="font-mono-tabular font-medium text-[var(--md-on-surface)]/80">
+                          Deck {inspected.lookup.stackLevel}/{inspected.lookup.stackTotal}
+                        </span>
+                      </>
+                    ) : inspected.lookup.bridgeClearanceM &&
+                      inspected.lookup.bridgeClearanceM >= 4 ? (
+                      <>
+                        <span aria-hidden="true"> · </span>
+                        <span className="font-mono-tabular">
+                          +{Math.round(inspected.lookup.bridgeClearanceM)}m bridge
+                        </span>
+                      </>
+                    ) : null}
                     <span aria-hidden="true"> · </span>
                     <span className="font-mono-tabular font-medium text-[var(--md-on-surface)]/80">
                       {formatRouteDistance(inspectedDistM, unit)}
                     </span>
                     <span aria-hidden="true"> · </span>
                     <span className="font-mono-tabular">
-                      ({Math.round(inspected.x)}, {Math.round(inspected.lookup.elevationY)},{' '}
+                      ({Math.round(inspected.x)}, {Math.round(inspectedY)},{' '}
                       {Math.round(inspected.z)})
                     </span>
                   </div>
@@ -672,7 +758,7 @@ export default function App() {
                     startNavigation(
                       {
                         x: inspected.x,
-                        y: inspected.lookup.elevationY,
+                        y: inspectedY,
                         z: inspected.z,
                         name: inspectedTitle,
                         subtitle: inspected.lookup.districtName,
@@ -693,7 +779,7 @@ export default function App() {
                     onClick={() => {
                       pushFrame({
                         x: inspected.x,
-                        y: inspected.lookup.elevationY,
+                        y: inspectedY,
                         z: inspected.z,
                         speedMps: 0,
                       });
@@ -701,7 +787,7 @@ export default function App() {
                         const updated = findFastestRoute(
                           inspected.x,
                           inspected.z,
-                          inspected.lookup.elevationY,
+                          inspectedY,
                           destination,
                           { allowShortcuts }
                         );
@@ -721,7 +807,7 @@ export default function App() {
 
           {/* Green Bottom Drive View & Turn-by-Turn Navigation Tile */}
           {destination && activeRoute && routeProgress && (
-            <div className="pointer-events-auto w-full rounded-2xl bg-emerald-700/95 dark:bg-emerald-900/95 backdrop-blur-md border border-emerald-500/75 dark:border-emerald-700/80 text-white shadow-xl px-3.5 py-3">
+            <div className="pointer-events-auto w-full rounded-2xl bg-emerald-700/96 dark:bg-emerald-900/96 border border-emerald-500/75 dark:border-emerald-700/80 text-white shadow-xl px-3.5 py-3">
               {stepsOpen && (
                 <div className="mb-2.5 pb-2 border-b border-white/15">
                   <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
@@ -772,9 +858,13 @@ export default function App() {
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="truncate">{step.instruction}</div>
-                            {step.hint && (
+                            {(step.hint || step.elevationDeltaM !== undefined) && (
                               <div className="text-[10px] text-emerald-100/75 truncate">
                                 {step.hint}
+                                {step.hint && step.elevationDeltaM !== undefined ? ' · ' : ''}
+                                {step.elevationDeltaM !== undefined
+                                  ? `${step.elevationDeltaM > 0 ? `+${step.elevationDeltaM}` : step.elevationDeltaM} m ${step.elevationDeltaM > 0 ? 'up' : 'down'}`
+                                  : ''}
                               </div>
                             )}
                           </div>
@@ -789,10 +879,22 @@ export default function App() {
               )}
 
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 text-white">
-                  <ManeuverIcon
-                    type={routeProgress.arrived ? 'arrive' : routeProgress.nextStep.type}
-                  />
+                <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0 text-white">
+                  {!routeProgress.arrived &&
+                  routeProgress.nextStep.branchAnglesRad &&
+                  routeProgress.nextStep.branchAnglesRad.length > 0 &&
+                  routeProgress.nextStep.incomingAngleRad !== undefined &&
+                  routeProgress.nextStep.outgoingAngleRad !== undefined ? (
+                    <ManeuverSchematic
+                      incomingAngleRad={routeProgress.nextStep.incomingAngleRad}
+                      outgoingAngleRad={routeProgress.nextStep.outgoingAngleRad}
+                      branchAnglesRad={routeProgress.nextStep.branchAnglesRad}
+                    />
+                  ) : (
+                    <ManeuverIcon
+                      type={routeProgress.arrived ? 'arrive' : routeProgress.nextStep.type}
+                    />
+                  )}
                 </div>
 
                 <div className="min-w-0 flex-1">
@@ -803,12 +905,28 @@ export default function App() {
                           ? 'Arrived'
                           : formatRouteDistance(routeProgress.distanceToNextStepM, unit)}
                       </span>
-                      {!routeProgress.arrived && routeProgress.nextStep.hint && (
-                        <span className="text-xs font-medium text-emerald-100/90 truncate">
-                          <span aria-hidden="true">· </span>
-                          {routeProgress.nextStep.hint}
-                        </span>
-                      )}
+                      {!routeProgress.arrived &&
+                        (routeProgress.nextStep.hint ||
+                          routeProgress.nextStep.elevationDeltaM !== undefined) && (
+                          <span className="text-xs font-medium text-emerald-100/90 truncate">
+                            {routeProgress.nextStep.hint && (
+                              <>
+                                <span aria-hidden="true">· </span>
+                                {routeProgress.nextStep.hint}
+                              </>
+                            )}
+                            {routeProgress.nextStep.elevationDeltaM !== undefined && (
+                              <>
+                                <span aria-hidden="true"> · </span>
+                                <span className="font-mono-tabular">
+                                  {routeProgress.nextStep.elevationDeltaM > 0
+                                    ? `+${routeProgress.nextStep.elevationDeltaM} m up`
+                                    : `${routeProgress.nextStep.elevationDeltaM} m down`}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        )}
                     </div>
                     <span className="text-[11px] font-medium font-mono-tabular text-emerald-100/90 shrink-0">
                       {formatRouteDistance(routeProgress.remainingDistanceM, unit)} ·{' '}
@@ -822,7 +940,9 @@ export default function App() {
                   </div>
                   <div className="mt-0.5 text-[11px] text-emerald-100/85 truncate">
                     {reroutingNotice
-                      ? 'Recalculating fastest route…'
+                      ? routeProgress.isOffRouteVertically
+                        ? 'Wrong level · recalculating fastest route…'
+                        : 'Recalculating fastest route…'
                       : `To ${destination.name} · ${activeRoute.steps.length} steps`}
                   </div>
                 </div>
@@ -931,6 +1051,69 @@ export default function App() {
         </div>
       </div>
     </div>
+  );
+}
+
+function ManeuverSchematic({
+  incomingAngleRad,
+  outgoingAngleRad,
+  branchAnglesRad,
+}: {
+  incomingAngleRad: number;
+  outgoingAngleRad: number;
+  branchAnglesRad: number[];
+}) {
+  const toRel = (ang: number, len: number) => {
+    const rel = ang - incomingAngleRad;
+    return {
+      x: Math.sin(rel) * len,
+      y: 2 - Math.cos(rel) * len,
+    };
+  };
+
+  const outRel = outgoingAngleRad - incomingAngleRad;
+  const tip = toRel(outgoingAngleRad, 11);
+  const headBase = toRel(outgoingAngleRad, 6.2);
+  const perpX = Math.cos(outRel) * 3.5;
+  const perpY = Math.sin(outRel) * 3.5;
+
+  return (
+    <svg
+      viewBox="-16 -16 32 32"
+      className="w-7 h-7"
+      aria-hidden="true"
+    >
+      {/* Diverging unchosen branches */}
+      {branchAnglesRad.map((ang, i) => {
+        const pt = toRel(ang, 10);
+        return (
+          <line
+            key={i}
+            x1={0}
+            y1={2}
+            x2={pt.x.toFixed(1)}
+            y2={pt.y.toFixed(1)}
+            stroke="rgba(255,255,255,0.34)"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        );
+      })}
+      {/* Incoming stem + chosen active branch */}
+      <polyline
+        points={`0,13 0,2 ${tip.x.toFixed(1)},${tip.y.toFixed(1)}`}
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="2.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Directional arrowhead on chosen exit */}
+      <polygon
+        points={`${tip.x.toFixed(1)},${tip.y.toFixed(1)} ${(headBase.x + perpX).toFixed(1)},${(headBase.y + perpY).toFixed(1)} ${(headBase.x - perpX).toFixed(1)},${(headBase.y - perpY).toFixed(1)}`}
+        fill="#FFFFFF"
+      />
+    </svg>
   );
 }
 

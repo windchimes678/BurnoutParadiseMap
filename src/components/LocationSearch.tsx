@@ -23,6 +23,7 @@ export interface SearchableLocation {
   name: string;
   subtitle: string;
   x: number;
+  y?: number;
   z: number;
   zoom: number;
   colorLight: string;
@@ -76,6 +77,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
         name: poi.name,
         subtitle: `${meta.label} · ${poi.streetName} · ${districtLabel}`,
         x: poi.x,
+        y: poi.y,
         z: poi.z,
         zoom: 0.5,
         colorLight: meta.colorLight,
@@ -257,7 +259,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
 
   return (
     <div ref={containerRef} className="pointer-events-auto relative w-full">
-      <div className="flex items-center gap-2 rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-sm px-3.5 py-2 min-h-[44px] focus-within:border-[var(--md-primary)] transition-colors">
+      <div className="flex items-center gap-2 rounded-2xl bg-[var(--md-surface)]/96 border border-[var(--md-outline)] shadow-sm px-3.5 py-2 min-h-[44px] focus-within:border-[var(--md-primary)] transition-colors">
         <Search className="w-4 h-4 shrink-0 text-[var(--md-on-surface-variant)]" />
         <input
           ref={inputRef}
@@ -290,7 +292,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
       </div>
 
       {open && (
-        <div className="mt-1.5 rounded-2xl bg-[var(--md-surface)]/98 backdrop-blur-md border border-[var(--md-outline)] shadow-xl overflow-hidden flex flex-col max-h-[52dvh] sm:max-h-80">
+        <div className="mt-1.5 rounded-2xl bg-[var(--md-surface)]/98 border border-[var(--md-outline)] shadow-xl overflow-hidden flex flex-col max-h-[52dvh] sm:max-h-80">
           {/* Quick Category Filter Tabs (Nearest First) */}
           <div className="px-2 py-1.5 border-b border-[var(--md-outline)] flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
             {FILTER_TABS.map((tab) => {

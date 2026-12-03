@@ -50,6 +50,7 @@ export interface MapPOI {
   district: DistrictId;
   streetName: string;
   x: number;
+  y?: number;
   z: number;
   hint: string;
   isRaceFinish?: boolean;
@@ -71,6 +72,9 @@ export interface RoadLookupResult {
   elevationY: number;
   isTunnel: boolean;
   distanceM: number;
+  stackLevel?: number;
+  stackTotal?: number;
+  bridgeClearanceM?: number;
 }
 
 export interface RouteDestination {
@@ -109,14 +113,22 @@ export interface RouteStep {
   z: number;
   distanceFromStartM: number;
   outgoingAngleRad?: number;
+  incomingAngleRad?: number;
+  branchAnglesRad?: number[];
+  elevationDeltaM?: number;
+  isTunnel?: boolean;
+  isBridge?: boolean;
+  isComplexJunction?: boolean;
 }
 
 export interface RouteOptions {
   allowShortcuts?: boolean;
+  headingDeg?: number;
+  speedMps?: number;
 }
 
 export interface ComputedRoute {
-  points: Array<{ x: number; z: number; y: number }>;
+  points: Array<{ x: number; z: number; y: number; layer?: number; isTunnel?: boolean }>;
   totalDistanceM: number;
   estimatedSeconds: number;
   steps: RouteStep[];
@@ -135,6 +147,9 @@ export interface RouteProgress {
   nextStepIndex: number;
   followingStep: RouteStep | null;
   distanceToRouteM: number;
+  isOffRouteVertically: boolean;
+  currentLayer: number;
+  inTunnel: boolean;
   arrived: boolean;
 }
 

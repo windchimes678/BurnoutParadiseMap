@@ -124,7 +124,7 @@ export const MapUtilityControls: React.FC<MapUtilityControlsProps> = ({
   return (
     <>
       <div ref={wrapRef} className="pointer-events-auto relative flex flex-col items-end gap-2">
-        <div className="flex flex-col rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-sm overflow-hidden divide-y divide-[var(--md-outline)]">
+        <div className="flex flex-col rounded-2xl bg-[var(--md-surface)]/95 border border-[var(--md-outline)] shadow-sm overflow-hidden divide-y divide-[var(--md-outline)]">
           <button
             type="button"
             onClick={onToggleTheme}
@@ -151,7 +151,7 @@ export const MapUtilityControls: React.FC<MapUtilityControlsProps> = ({
 
         {/* Desktop Popover */}
         {layersOpen && (
-          <div className="hidden sm:block absolute right-14 top-0 w-72 rounded-2xl bg-[var(--md-surface)]/98 backdrop-blur-md border border-[var(--md-outline)] shadow-xl p-3.5 text-[var(--md-on-surface)]">
+          <div className="hidden sm:block absolute right-14 top-0 w-72 rounded-2xl bg-[var(--md-surface)]/98 border border-[var(--md-outline)] shadow-xl p-3.5 text-[var(--md-on-surface)]">
             <div className="flex items-center justify-between pb-2 border-b border-[var(--md-outline)]">
               <span className="text-xs font-semibold text-[var(--md-on-surface)]">
                 Map Layers & Units
@@ -173,7 +173,7 @@ export const MapUtilityControls: React.FC<MapUtilityControlsProps> = ({
       {/* Mobile Bottom Sheet */}
       {layersOpen && (
         <div
-          className="sm:hidden pointer-events-auto fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-xs"
+          className="sm:hidden pointer-events-auto fixed inset-0 z-50 flex flex-col justify-end bg-black/50"
           onClick={() => setLayersOpen(false)}
         >
           <div
@@ -205,7 +205,9 @@ export const MapUtilityControls: React.FC<MapUtilityControlsProps> = ({
 interface MapCameraControlsProps {
   followCar: boolean;
   headingUp: boolean;
+  view25D: boolean;
   onToggleHeadingUp: () => void;
+  onToggle25D: () => void;
   onRecenter: () => void;
   onOverviewCity: () => void;
   onZoomIn: () => void;
@@ -215,7 +217,9 @@ interface MapCameraControlsProps {
 export const MapCameraControls: React.FC<MapCameraControlsProps> = ({
   followCar,
   headingUp,
+  view25D,
   onToggleHeadingUp,
+  onToggle25D,
   onRecenter,
   onOverviewCity,
   onZoomIn,
@@ -225,7 +229,7 @@ export const MapCameraControls: React.FC<MapCameraControlsProps> = ({
 
   return (
     <div className="pointer-events-auto flex flex-col items-end gap-2">
-      <div className="flex flex-col rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-md overflow-hidden divide-y divide-[var(--md-outline)]">
+      <div className="flex flex-col rounded-2xl bg-[var(--md-surface)]/95 border border-[var(--md-outline)] shadow-md overflow-hidden divide-y divide-[var(--md-outline)]">
         <button
           type="button"
           onClick={onRecenter}
@@ -256,6 +260,21 @@ export const MapCameraControls: React.FC<MapCameraControlsProps> = ({
 
         <button
           type="button"
+          onClick={onToggle25D}
+          aria-pressed={view25D}
+          aria-label={view25D ? 'Switch to 2D flat map' : 'Switch to 3D vector view'}
+          title={view25D ? 'Vector 3D View (V)' : '2D Top-Down (V)'}
+          className={`${TOOL_BTN_CLS} text-[11px] font-bold tracking-tight whitespace-nowrap ${
+            view25D
+              ? '!text-[var(--md-on-primary-container)] bg-[var(--md-primary-container)]'
+              : ''
+          }`}
+        >
+          {view25D ? '3D' : '2D'}
+        </button>
+
+        <button
+          type="button"
           onClick={onOverviewCity}
           aria-label="Fit whole Paradise City"
           title="Fit whole city"
@@ -265,7 +284,7 @@ export const MapCameraControls: React.FC<MapCameraControlsProps> = ({
         </button>
       </div>
 
-      <div className="flex flex-col rounded-2xl bg-[var(--md-surface)]/95 backdrop-blur-md border border-[var(--md-outline)] shadow-md overflow-hidden divide-y divide-[var(--md-outline)]">
+      <div className="flex flex-col rounded-2xl bg-[var(--md-surface)]/95 border border-[var(--md-outline)] shadow-md overflow-hidden divide-y divide-[var(--md-outline)]">
         <button
           type="button"
           onClick={onZoomIn}
