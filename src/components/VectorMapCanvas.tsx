@@ -31,18 +31,20 @@ import {
   ROAD_SECTION_STRIDE,
 } from '../data/paradiseRoadData';
 import { TRAFFIC_LANE_DATA } from '../data/paradiseTrafficLanes';
+import { lookupVehicleById, resolvePaintInfo } from '../data/vehicleCatalog';
 import {
   ComputedRoute,
   DriveTheme,
   MapLayerVisibility,
   MapPOI,
+  RemotePlayerTelemetry,
   RoadClass,
   RoadLookupResult,
   SpeedUnit,
   TelemetryFrame,
 } from '../types/navigation';
 import { lookupRoadAt } from '../utils/mapLookup';
-import { Vector3DScene } from './Vector3DScene';
+import type { Vector3DScene } from './Vector3DScene';
 
 interface VectorMapCanvasProps {
   theme: DriveTheme;
@@ -50,6 +52,7 @@ interface VectorMapCanvasProps {
   frame: TelemetryFrame;
   layers: MapLayerVisibility;
   selectedPin: { x: number; y?: number; z: number; label: string } | null;
+  stepPreviewPin?: { x: number; y?: number; z: number; label: string } | null;
   activeRoute: ComputedRoute | null;
   traveledDistanceM?: number;
   nextTurnDistanceM?: number;
@@ -69,8 +72,11 @@ interface VectorMapCanvasProps {
   focusSignal: { x: number; z: number; zoom: number; seq: number };
   fitBoundsSignal: { minX: number; maxX: number; minZ: number; maxZ: number; seq: number };
   driveZoomSignal?: { minZoom: number; seq: number };
+  nudgeSignal?: { dx: number; dy: number; dRot: number; seq: number };
   onBreakFollow: () => void;
+  onRecenterCar: () => void;
   onToggleHeadingUp: () => void;
+  onSelectPlayer?: (player: RemotePlayerTelemetry) => void;
   onSelectPoint: (
     x: number,
     z: number,
@@ -747,12 +753,23 @@ function overlapsAny(rects: ScreenRect[], candidate: ScreenRect): boolean {
   return false;
 }
 
+function formatMapDistance(meters: number, unit: SpeedUnit): string {
+  if (unit === 'mph') {
+    const feet = meters * 3.28084;
+    if (feet < 950) return `${Math.max(10, Math.round(feet / 10) * 10)} ft`;
+    return `${(meters / 1609.344).toFixed(meters >= 8047 ? 1 : 2)} mi`;
+  }
+  if (meters < 950) return `${Math.max(5, Math.round(meters / 5) * 5)} m`;
+  return `${(meters / 1000).toFixed(meters >= 10000 ? 1 : 2)} km`;
+}
+
 export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   theme,
   unit,
   frame,
   layers,
   selectedPin,
+  stepPreviewPin,
   activeRoute,
   traveledDistanceM = 0,
   nextTurnDistanceM,
@@ -765,8 +782,11 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   focusSignal,
   fitBoundsSignal,
   driveZoomSignal,
+  nudgeSignal,
   onBreakFollow,
+  onRecenterCar,
   onToggleHeadingUp,
+  onSelectPlayer,
   onSelectPoint,
 }) => {
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -779,6 +799,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     frame,
     layers,
     selectedPin,
+    stepPreviewPin,
     activeRoute,
     traveledDistanceM,
     nextTurnDistanceM,
@@ -786,7 +807,10 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     followCar,
     headingUp,
     view25D,
+    onBreakFollow,
+    onRecenterCar,
     onToggleHeadingUp,
+    onSelectPlayer,
   });
   stateRef.current = {
     theme,
@@ -794,6 +818,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     frame,
     layers,
     selectedPin,
+    stepPreviewPin,
     activeRoute,
     traveledDistanceM,
     nextTurnDistanceM,
@@ -801,7 +826,10 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     followCar,
     headingUp,
     view25D,
+    onBreakFollow,
+    onRecenterCar,
     onToggleHeadingUp,
+    onSelectPlayer,
   };
 
   const camRef = useRef({
@@ -812,50 +840,120 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   });
   const flyTargetRef = useRef<{ x: number; z: number; zoom: number } | null>(null);
   const followZoomTargetRef = useRef<number | null>(null);
+  const zoomAnimRef = useRef<{
+    targetZoom: number;
+    clientX: number;
+    clientY: number;
+    useAnchor: boolean;
+  } | null>(null);
+  const rotTargetRef = useRef<number | null>(null);
+  const panVelRef = useRef<{ vx: number; vz: number }>({ vx: 0, vz: 0 });
   const manualDriveZoomRef = useRef(false);
   const tiltFactorRef = useRef(view25D ? 1 : 0);
   const smoothCamYRef = useRef(frame.y);
+  const smoothSpeedRef = useRef(frame.speedMps);
   const smoothCarRef = useRef({
     x: frame.x,
     y: frame.y,
     z: frame.z,
     headingDeg: frame.headingDeg,
   });
+  const scheduleRenderRef = useRef<() => void>(() => {});
+  const pointerHoverScreenRef = useRef<{ sx: number; sy: number } | null>(null);
+  const hoveredTargetRef = useRef<{
+    kind: 'compass' | 'car_edge' | 'player' | 'poi' | 'collectible';
+    label: string;
+    sub?: string;
+    markerSx: number;
+    markerSy: number;
+  } | null>(null);
+  const carEdgeHitRef = useRef<{ sx: number; sy: number } | null>(null);
 
   // Track last-rendered screen coordinates of icons & elevated quads for exact 2.5D tap-picking
   const interactiveHitCacheRef = useRef<{
+    players: Array<{ player: RemotePlayerTelemetry; sx: number; sy: number }>;
     pois: Array<{ poi: MapPOI; sx: number; sy: number }>;
     collectibles: Array<{ x: number; y: number; z: number; sx: number; sy: number; label: string }>;
     elevatedQuads: Array<{ idx: number; avgY: number; poly: Array<{ sx: number; sy: number }> }>;
   }>({
+    players: [],
     pois: [],
     collectibles: [],
     elevatedQuads: [],
   });
 
   useEffect(() => {
+    scheduleRenderRef.current();
+  }, [
+    theme,
+    unit,
+    frame,
+    layers,
+    selectedPin,
+    stepPreviewPin,
+    activeRoute,
+    traveledDistanceM,
+    nextTurnDistanceM,
+    nextTurnStep,
+    followCar,
+    headingUp,
+    view25D,
+    zoomSignal,
+    overviewSignal,
+    focusSignal,
+    fitBoundsSignal,
+    driveZoomSignal,
+    nudgeSignal,
+  ]);
+
+  useEffect(() => {
     if (zoomSignal.seq === 0) return;
     flyTargetRef.current = null;
     followZoomTargetRef.current = null;
+    panVelRef.current.vx = 0;
+    panVelRef.current.vz = 0;
     if (stateRef.current.followCar && stateRef.current.headingUp) {
       manualDriveZoomRef.current = true;
     }
     const factor = zoomSignal.delta > 0 ? 1.38 : 0.72;
-    camRef.current.zoom = Math.max(0.05, Math.min(2.8, camRef.current.zoom * factor));
+    const baseZoom = zoomAnimRef.current?.targetZoom ?? camRef.current.zoom;
+    const nextZoom = Math.max(0.05, Math.min(2.8, baseZoom * factor));
+    const prefersReducedMotion = Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
+    if (prefersReducedMotion) {
+      zoomAnimRef.current = null;
+      camRef.current.zoom = nextZoom;
+    } else {
+      zoomAnimRef.current = {
+        targetZoom: nextZoom,
+        clientX: 0,
+        clientY: 0,
+        useAnchor: false,
+      };
+    }
+    scheduleRenderRef.current();
   }, [zoomSignal]);
 
   useEffect(() => {
     if (!driveZoomSignal || driveZoomSignal.seq === 0) return;
     flyTargetRef.current = null;
+    zoomAnimRef.current = null;
+    panVelRef.current.vx = 0;
+    panVelRef.current.vz = 0;
     manualDriveZoomRef.current = false;
     if (camRef.current.zoom < driveZoomSignal.minZoom) {
       followZoomTargetRef.current = driveZoomSignal.minZoom;
     }
+    scheduleRenderRef.current();
   }, [driveZoomSignal]);
 
   useEffect(() => {
     if (overviewSignal === 0) return;
     followZoomTargetRef.current = null;
+    zoomAnimRef.current = null;
+    panVelRef.current.vx = 0;
+    panVelRef.current.vz = 0;
     const canvas = canvasRef.current;
     const w = canvas?.clientWidth || window.innerWidth;
     const h = canvas?.clientHeight || window.innerHeight;
@@ -865,12 +963,15 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       z: -920,
       zoom: Math.max(0.05, Math.min(0.28, fitZoom)),
     };
-    camRef.current.rotationRad = 0;
+    rotTargetRef.current = 0;
   }, [overviewSignal]);
 
   useEffect(() => {
     if (focusSignal.seq === 0) return;
     followZoomTargetRef.current = null;
+    zoomAnimRef.current = null;
+    panVelRef.current.vx = 0;
+    panVelRef.current.vz = 0;
     flyTargetRef.current = {
       x: focusSignal.x,
       z: focusSignal.z,
@@ -881,6 +982,9 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   useEffect(() => {
     if (fitBoundsSignal.seq === 0) return;
     followZoomTargetRef.current = null;
+    zoomAnimRef.current = null;
+    panVelRef.current.vx = 0;
+    panVelRef.current.vz = 0;
     const canvas = canvasRef.current;
     const w = canvas?.clientWidth || window.innerWidth;
     const h = canvas?.clientHeight || window.innerHeight;
@@ -897,37 +1001,84 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       z: (fitBoundsSignal.minZ + fitBoundsSignal.maxZ) * 0.5 + mobileCenterShiftZ,
       zoom: fitZoom,
     };
-    camRef.current.rotationRad = 0;
+    rotTargetRef.current = 0;
   }, [fitBoundsSignal]);
+
+  useEffect(() => {
+    if (!nudgeSignal || nudgeSignal.seq === 0) return;
+    flyTargetRef.current = null;
+    zoomAnimRef.current = null;
+    const cam = camRef.current;
+    if (nudgeSignal.dRot !== 0) {
+      rotTargetRef.current = null;
+      cam.rotationRad += nudgeSignal.dRot;
+    }
+    if (nudgeSignal.dx !== 0 || nudgeSignal.dy !== 0) {
+      const worldStep = 90 / Math.max(0.05, cam.zoom);
+      const cosR = Math.cos(cam.rotationRad);
+      const sinR = Math.sin(cam.rotationRad);
+      const vx = nudgeSignal.dx * worldStep;
+      const vz = nudgeSignal.dy * worldStep;
+      panVelRef.current.vx = (vx * cosR + vz * sinR) * 0.22;
+      panVelRef.current.vz = (-vx * sinR + vz * cosR) * 0.22;
+    }
+    scheduleRenderRef.current();
+  }, [nudgeSignal]);
 
   const gestureRef = useRef<{
     activePointers: Map<number, { x: number; y: number }>;
     dragStartScreen: { x: number; y: number } | null;
     dragMoved: boolean;
+    isRightDrag: boolean;
+    lastMoveTime: number;
     lastPinchDist: number | null;
     lastPinchMid: { x: number; y: number } | null;
+    lastPinchAngle: number | null;
+    pinchRotAccum: number;
+    pinchRotUnlocked: boolean;
     lastTap: { time: number; x: number; y: number } | null;
   }>({
     activePointers: new Map(),
     dragStartScreen: null,
     dragMoved: false,
+    isRightDrag: false,
+    lastMoveTime: 0,
     lastPinchDist: null,
     lastPinchMid: null,
+    lastPinchAngle: null,
+    pinchRotAccum: 0,
+    pinchRotUnlocked: false,
     lastTap: null,
   });
 
   useEffect(() => {
+    if (!view25D || glSceneRef.current) return;
     const glCanvas = glCanvasRef.current;
     if (!glCanvas) return;
-    const glScene = Vector3DScene.create(
-      glCanvas,
-      stateRef.current.theme,
-      TRAFFIC_ARROW_ANCHORS
-    );
-    glSceneRef.current = glScene;
+    let cancelled = false;
+    import('./Vector3DScene')
+      .then(({ Vector3DScene: SceneCtor }) => {
+        if (cancelled || !glCanvasRef.current || glSceneRef.current) return;
+        const glScene = SceneCtor.create(
+          glCanvasRef.current,
+          stateRef.current.theme,
+          TRAFFIC_ARROW_ANCHORS
+        );
+        glSceneRef.current = glScene;
+        scheduleRenderRef.current();
+      })
+      .catch(() => {
+        // Fallback 2.5D canvas handles rendering if dynamic import fails
+      });
     return () => {
+      cancelled = true;
+    };
+  }, [view25D]);
+
+  useEffect(() => {
+    return () => {
+      glSceneRef.current?.dispose();
       glSceneRef.current = null;
-      glScene?.dispose();
     };
   }, []);
 
@@ -935,29 +1086,51 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     let rafId = 0;
+    let softwareTimerId = 0;
+    let disposed = false;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
+      const w = Math.max(1, canvas.clientWidth);
+      const h = Math.max(1, canvas.clientHeight);
+      const targetW = Math.round(w * dpr);
+      const targetH = Math.round(h * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
     };
+
+    const scheduleRender = () => {
+      if (disposed || rafId !== 0) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        if (!disposed) render();
+      });
+    };
+    scheduleRenderRef.current = scheduleRender;
+
+    const onResize = () => {
+      resize();
+      scheduleRender();
+    };
+
     resize();
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', onResize);
 
     const render = () => {
       resize();
       const s = stateRef.current;
       const isDark = s.theme === 'dark';
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = canvas.width / dpr;
-      const height = canvas.height / dpr;
+      const width = Math.max(1, canvas.clientWidth || Math.round(canvas.width / dpr));
+      const height = Math.max(1, canvas.clientHeight || Math.round(canvas.height / dpr));
       const prefersReducedMotion = Boolean(
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       );
+
+      let stillMoving = Boolean(s.frame.inGame && !prefersReducedMotion) ||
+        gestureRef.current.activePointers.size > 0;
 
       // Smooth car telemetry
       const sc = smoothCarRef.current;
@@ -972,30 +1145,104 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         sc.y += (s.frame.y - sc.y) * 0.28;
         sc.z += (s.frame.z - sc.z) * 0.28;
         sc.headingDeg = lerpAngleDeg(sc.headingDeg, s.frame.headingDeg, 0.28);
+        if (Math.abs(s.frame.x - sc.x) < 0.05) sc.x = s.frame.x;
+        if (Math.abs(s.frame.y - sc.y) < 0.05) sc.y = s.frame.y;
+        if (Math.abs(s.frame.z - sc.z) < 0.05) sc.z = s.frame.z;
+        let hDiff = s.frame.headingDeg - sc.headingDeg;
+        while (hDiff > 180) hDiff -= 360;
+        while (hDiff < -180) hDiff += 360;
+        if (Math.abs(hDiff) < 0.15) {
+          sc.headingDeg = s.frame.headingDeg;
+        }
+        if (
+          Math.hypot(s.frame.x - sc.x, s.frame.z - sc.z) > 0.08 ||
+          Math.abs(s.frame.y - sc.y) > 0.08 ||
+          Math.abs(hDiff) > 0.2
+        ) {
+          stillMoving = true;
+        }
       }
 
       // Smooth camera tilt animation (0 = 2D flat, 1 = 2.5D tilted perspective)
       const targetTilt = s.view25D ? 1 : 0;
       if (prefersReducedMotion) {
         tiltFactorRef.current = targetTilt;
-      } else {
+      } else if (tiltFactorRef.current !== targetTilt) {
         tiltFactorRef.current += (targetTilt - tiltFactorRef.current) * 0.16;
         if (Math.abs(targetTilt - tiltFactorRef.current) < 0.002) {
           tiltFactorRef.current = targetTilt;
+        } else {
+          stillMoving = true;
         }
       }
       const tiltT = tiltFactorRef.current;
 
       const cam = camRef.current;
+      const prevCamX = cam.x;
+      const prevCamZ = cam.z;
+      const prevCamZoom = cam.zoom;
+      const prevCamRot = cam.rotationRad;
       if (!(s.followCar && s.headingUp)) {
         manualDriveZoomRef.current = false;
       }
 
+      // Smoothly filter speed to prevent telemetry jitter from pulsing drive-view zoom
+      smoothSpeedRef.current += (s.frame.speedMps - smoothSpeedRef.current) * 0.14;
+      if (Math.abs(s.frame.speedMps - smoothSpeedRef.current) < 0.05) {
+        smoothSpeedRef.current = s.frame.speedMps;
+      }
+
+      // Smooth animated zoom (wheel / +/- button ticks)
+      if (zoomAnimRef.current && gestureRef.current.activePointers.size === 0) {
+        const za = zoomAnimRef.current;
+        const nextZ = cam.zoom + (za.targetZoom - cam.zoom) * 0.28;
+        const done = Math.abs(za.targetZoom - nextZ) < 0.0008;
+        const appliedZ = done ? za.targetZoom : nextZ;
+
+        if (!s.followCar && za.useAnchor) {
+          const projBefore = createCameraProj(
+            width,
+            height,
+            cam,
+            tiltT,
+            smoothCamYRef.current,
+            s.followCar,
+            s.headingUp,
+            Boolean(s.activeRoute)
+          );
+          const wBefore = unprojectGround(projBefore, za.clientX, za.clientY);
+          cam.zoom = appliedZ;
+          const projAfter = createCameraProj(
+            width,
+            height,
+            cam,
+            tiltT,
+            smoothCamYRef.current,
+            s.followCar,
+            s.headingUp,
+            Boolean(s.activeRoute)
+          );
+          const wAfter = unprojectGround(projAfter, za.clientX, za.clientY);
+          cam.x += wBefore.x - wAfter.x;
+          cam.z += wBefore.z - wAfter.z;
+        } else {
+          cam.zoom = appliedZ;
+        }
+        if (done) {
+          zoomAnimRef.current = null;
+        } else {
+          stillMoving = true;
+        }
+      }
+
       if (s.followCar) {
         flyTargetRef.current = null;
+        panVelRef.current.vx = 0;
+        panVelRef.current.vz = 0;
+        rotTargetRef.current = null;
         if (s.headingUp) {
           const headRad = (sc.headingDeg * Math.PI) / 180;
-          const baseLook = s.frame.inGame ? Math.min(70, Math.max(0, s.frame.speedMps) * 0.85) : 0;
+          const baseLook = s.frame.inGame ? Math.min(70, Math.max(0, smoothSpeedRef.current) * 0.85) : 0;
           const hasCloseTurn =
             Boolean(s.activeRoute && s.nextTurnStep) &&
             typeof s.nextTurnDistanceM === 'number' &&
@@ -1009,11 +1256,13 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           const targetCamZ = sc.z - Math.cos(headRad) * lookAheadM;
           cam.x += (targetCamX - cam.x) * 0.2;
           cam.z += (targetCamZ - cam.z) * 0.2;
+          if (Math.abs(targetCamX - cam.x) < 0.05) cam.x = targetCamX;
+          if (Math.abs(targetCamZ - cam.z) < 0.05) cam.z = targetCamZ;
 
-          if (!manualDriveZoomRef.current) {
+          if (!manualDriveZoomRef.current && !zoomAnimRef.current) {
             let speedZoom = Math.max(
               0.35,
-              Math.min(0.68, 0.68 - ((Math.max(0, s.frame.speedMps - 12)) / 66) * 0.33)
+              Math.min(0.68, 0.68 - ((Math.max(0, smoothSpeedRef.current - 12)) / 66) * 0.33)
             );
             if (hasCloseTurn) {
               const u = 1 - Math.max(0, s.nextTurnDistanceM!) / 280;
@@ -1024,24 +1273,36 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             if (followZoomTargetRef.current !== null && cam.zoom < followZoomTargetRef.current - 0.01) {
               const targetZoom = Math.max(followZoomTargetRef.current, speedZoom);
               cam.zoom += (targetZoom - cam.zoom) * 0.16;
+              stillMoving = true;
             } else {
               followZoomTargetRef.current = null;
               cam.zoom += (speedZoom - cam.zoom) * 0.085;
+              if (Math.abs(speedZoom - cam.zoom) < 0.001) {
+                cam.zoom = speedZoom;
+              } else {
+                stillMoving = true;
+              }
             }
           }
         } else {
           cam.x += (sc.x - cam.x) * 0.22;
           cam.z += (sc.z - cam.z) * 0.22;
-          if (followZoomTargetRef.current !== null) {
+          if (Math.abs(sc.x - cam.x) < 0.05) cam.x = sc.x;
+          if (Math.abs(sc.z - cam.z) < 0.05) cam.z = sc.z;
+          if (followZoomTargetRef.current !== null && !zoomAnimRef.current) {
             cam.zoom += (followZoomTargetRef.current - cam.zoom) * 0.18;
             if (Math.abs(followZoomTargetRef.current - cam.zoom) < 0.002) {
               cam.zoom = followZoomTargetRef.current;
               followZoomTargetRef.current = null;
+            } else {
+              stillMoving = true;
             }
           }
         }
       } else if (flyTargetRef.current) {
         followZoomTargetRef.current = null;
+        panVelRef.current.vx = 0;
+        panVelRef.current.vz = 0;
         const ft = flyTargetRef.current;
         cam.x += (ft.x - cam.x) * 0.2;
         cam.z += (ft.z - cam.z) * 0.2;
@@ -1054,14 +1315,61 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           cam.z = ft.z;
           cam.zoom = ft.zoom;
           flyTargetRef.current = null;
+        } else {
+          stillMoving = true;
+        }
+      } else if (
+        gestureRef.current.activePointers.size === 0 &&
+        (Math.abs(panVelRef.current.vx) > 0.08 || Math.abs(panVelRef.current.vz) > 0.08)
+      ) {
+        if (prefersReducedMotion) {
+          panVelRef.current.vx = 0;
+          panVelRef.current.vz = 0;
+        } else {
+          cam.x = Math.max(-5200, Math.min(4400, cam.x + panVelRef.current.vx));
+          cam.z = Math.max(-5200, Math.min(2800, cam.z + panVelRef.current.vz));
+          panVelRef.current.vx *= 0.89;
+          panVelRef.current.vz *= 0.89;
+          if (Math.hypot(panVelRef.current.vx, panVelRef.current.vz) < 0.12) {
+            panVelRef.current.vx = 0;
+            panVelRef.current.vz = 0;
+          } else {
+            stillMoving = true;
+          }
         }
       }
 
-      const targetRot = s.followCar && s.headingUp ? (-sc.headingDeg * Math.PI) / 180 : 0;
-      let rotDiff = targetRot - cam.rotationRad;
-      while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
-      while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
-      cam.rotationRad += rotDiff * 0.18;
+      if (s.followCar && s.headingUp) {
+        const targetRot = (-sc.headingDeg * Math.PI) / 180;
+        let rotDiff = targetRot - cam.rotationRad;
+        while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
+        while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+        if (Math.abs(rotDiff) < 0.0015) {
+          cam.rotationRad = targetRot;
+        } else {
+          cam.rotationRad += rotDiff * 0.18;
+          stillMoving = true;
+        }
+      } else if (rotTargetRef.current !== null) {
+        let rotDiff = rotTargetRef.current - cam.rotationRad;
+        while (rotDiff > Math.PI) rotDiff -= Math.PI * 2;
+        while (rotDiff < -Math.PI) rotDiff += Math.PI * 2;
+        if (Math.abs(rotDiff) < 0.002 || prefersReducedMotion) {
+          cam.rotationRad = rotTargetRef.current;
+          rotTargetRef.current = null;
+        } else {
+          cam.rotationRad += rotDiff * 0.2;
+          stillMoving = true;
+        }
+      }
+
+      if (
+        Math.hypot(cam.x - prevCamX, cam.z - prevCamZ) > 0.08 ||
+        Math.abs(cam.zoom - prevCamZoom) > 0.0005 ||
+        Math.abs(cam.rotationRad - prevCamRot) > 0.0005
+      ) {
+        stillMoving = true;
+      }
 
       // Smooth 2.5D vertical pivot elevation so camera stays anchored cleanly to local terrain/road deck
       const targetCamY = s.followCar
@@ -1069,17 +1377,32 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         : cam.zoom < 0.15
           ? 20
           : Math.max(0, sampleTerrainY(cam.x, cam.z));
+      const prevCamY = smoothCamYRef.current;
       smoothCamYRef.current += (targetCamY - smoothCamYRef.current) * 0.14;
+      if (Math.abs(targetCamY - smoothCamYRef.current) < 0.04) {
+        smoothCamYRef.current = targetCamY;
+      } else if (Math.abs(smoothCamYRef.current - prevCamY) > 0.02) {
+        stillMoving = true;
+      }
 
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
       const hitCache = interactiveHitCacheRef.current;
+      hitCache.players.length = 0;
       hitCache.pois.length = 0;
       hitCache.collectibles.length = 0;
       hitCache.elevatedQuads.length = 0;
 
-      // Pre-split active route into traveled vs remaining ahead (preserving 3D Y, layer & tunnel tags)
+      const is25DActive = tiltT >= 0.015;
+      const glScene = glSceneRef.current;
+      const useWebGL3D = Boolean(is25DActive && glScene && !glScene.isContextLost());
+      if (glCanvasRef.current) {
+        glCanvasRef.current.style.opacity = useWebGL3D ? '1' : '0';
+        glCanvasRef.current.style.visibility = useWebGL3D ? 'visible' : 'hidden';
+      }
+
+      // Pre-split active route into traveled vs remaining ahead (skip traveledPts in Three.js 3D mode)
       interface RouteRenderPt {
         x: number;
         y: number;
@@ -1105,13 +1428,15 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         } else {
           let accumDist = 0;
           let splitDone = false;
-          traveledPts.push({
-            x: pts[0].x,
-            y: pts[0].y,
-            z: pts[0].z,
-            layer: pts[0].layer ?? 0,
-            isTunnel: Boolean(pts[0].isTunnel),
-          });
+          if (!useWebGL3D) {
+            traveledPts.push({
+              x: pts[0].x,
+              y: pts[0].y,
+              z: pts[0].z,
+              layer: pts[0].layer ?? 0,
+              isTunnel: Boolean(pts[0].isTunnel),
+            });
+          }
           for (let i = 0; i < pts.length - 1; i++) {
             const a = pts[i];
             const b = pts[i + 1];
@@ -1133,11 +1458,11 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
                   layer: t > 0.5 ? b.layer ?? 0 : a.layer ?? 0,
                   isTunnel: Boolean(t > 0.5 ? b.isTunnel : a.isTunnel),
                 };
-                traveledPts.push(splitPt);
+                if (!useWebGL3D) traveledPts.push(splitPt);
                 remainingPts.push(splitPt);
                 remainingPts.push(bPt);
                 splitDone = true;
-              } else {
+              } else if (!useWebGL3D) {
                 traveledPts.push(bPt);
               }
             } else {
@@ -1179,13 +1504,6 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       const invZ = 1 / cam.zoom;
       const placedLabels: ScreenRect[] = [];
 
-      const is25DActive = tiltT >= 0.015;
-      const glScene = glSceneRef.current;
-      const useWebGL3D = Boolean(is25DActive && glScene && !glScene.isContextLost());
-      if (glCanvasRef.current) {
-        glCanvasRef.current.style.opacity = useWebGL3D ? '1' : '0';
-      }
-
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -1207,6 +1525,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           },
           showShortcuts: s.layers.shortcuts,
           showTrafficLanes: s.layers.trafficLanes,
+          showBuildings: s.layers.buildings,
           activeRoute: s.activeRoute,
           traveledDistanceM: s.traveledDistanceM,
         });
@@ -1758,64 +2077,74 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           ctx.restore();
         }
 
-        // 8. Collectibles
-        if (s.layers.collectibles && cam.zoom >= 0.11) {
+        // 8. Collectibles (Smash Gates & Billboards separated)
+        if ((s.layers.smashGates || s.layers.billboards) && cam.zoom >= 0.11) {
           const sr = Math.max(3.2, 4.2 * invZ);
-          ctx.fillStyle = isDark ? '#FBBF24' : '#F59E0B';
           ctx.strokeStyle = isDark ? '#111827' : '#FFFFFF';
           ctx.lineWidth = 1.1 * invZ;
-          ctx.beginPath();
-          for (let i = 0; i < SMASH_GATE_COORDS.length; i += 3) {
-            const sx = SMASH_GATE_COORDS[i];
-            const sz = SMASH_GATE_COORDS[i + 2];
-            if (sx < viewMinX || sx > viewMaxX || sz < viewMinZ || sz > viewMaxZ) continue;
-            const scr = worldToScreen2D(sx, sz);
-            hitCache.collectibles.push({
-              x: sx,
-              y: SMASH_GATE_COORDS[i + 1],
-              z: sz,
-              sx: scr.sx,
-              sy: scr.sy,
-              label: `Smash Gate #${i / 3 + 1}`,
-            });
-            ctx.moveTo(sx, sz - sr);
-            ctx.lineTo(sx + sr, sz);
-            ctx.lineTo(sx, sz + sr);
-            ctx.lineTo(sx - sr, sz);
-            ctx.closePath();
-          }
-          ctx.fill();
-          ctx.stroke();
 
-          const br = sr * 0.9;
-          ctx.fillStyle = isDark ? '#F87171' : '#DC2626';
-          ctx.beginPath();
-          for (let i = 0; i < BILLBOARD_COORDS.length; i += 3) {
-            const bx = BILLBOARD_COORDS[i];
-            const bz = BILLBOARD_COORDS[i + 2];
-            if (bx < viewMinX || bx > viewMaxX || bz < viewMinZ || bz > viewMaxZ) continue;
-            const scr = worldToScreen2D(bx, bz);
-            hitCache.collectibles.push({
-              x: bx,
-              y: BILLBOARD_COORDS[i + 1],
-              z: bz,
-              sx: scr.sx,
-              sy: scr.sy,
-              label: `Burnout Billboard #${i / 3 + 1}`,
-            });
-            ctx.rect(bx - br, bz - br, br * 2, br * 2);
+          if (s.layers.smashGates) {
+            ctx.fillStyle = isDark ? '#FBBF24' : '#F59E0B';
+            ctx.beginPath();
+            for (let i = 0; i < SMASH_GATE_COORDS.length; i += 3) {
+              const sx = SMASH_GATE_COORDS[i];
+              const sz = SMASH_GATE_COORDS[i + 2];
+              if (sx < viewMinX || sx > viewMaxX || sz < viewMinZ || sz > viewMaxZ) continue;
+              const scr = worldToScreen2D(sx, sz);
+              hitCache.collectibles.push({
+                x: sx,
+                y: SMASH_GATE_COORDS[i + 1],
+                z: sz,
+                sx: scr.sx,
+                sy: scr.sy,
+                label: `Smash Gate #${i / 3 + 1}`,
+              });
+              ctx.moveTo(sx, sz - sr);
+              ctx.lineTo(sx + sr, sz);
+              ctx.lineTo(sx, sz + sr);
+              ctx.lineTo(sx - sr, sz);
+              ctx.closePath();
+            }
+            ctx.fill();
+            ctx.stroke();
           }
-          ctx.fill();
-          ctx.stroke();
+
+          if (s.layers.billboards) {
+            const br = sr * 0.9;
+            ctx.fillStyle = isDark ? '#F87171' : '#DC2626';
+            ctx.beginPath();
+            for (let i = 0; i < BILLBOARD_COORDS.length; i += 3) {
+              const bx = BILLBOARD_COORDS[i];
+              const bz = BILLBOARD_COORDS[i + 2];
+              if (bx < viewMinX || bx > viewMaxX || bz < viewMinZ || bz > viewMaxZ) continue;
+              const scr = worldToScreen2D(bx, bz);
+              hitCache.collectibles.push({
+                x: bx,
+                y: BILLBOARD_COORDS[i + 1],
+                z: bz,
+                sx: scr.sx,
+                sy: scr.sy,
+                label: `Burnout Billboard #${i / 3 + 1}`,
+              });
+              ctx.rect(bx - br, bz - br, br * 2, br * 2);
+            }
+            ctx.fill();
+            ctx.stroke();
+          }
         }
 
-        // 9. Highway Shields, Streets & Districts
+        // 9. Highway Shields, Streets & Districts (Collision-Culled)
         ctx.save();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
         for (const sh of HIGHWAY_SHIELDS) {
           if (sh.x < viewMinX || sh.x > viewMaxX || sh.z < viewMinZ || sh.z > viewMaxZ) continue;
+          const scr = worldToScreen2D(sh.x, sh.z);
+          const rect: ScreenRect = { x1: scr.sx - 20, y1: scr.sy - 10, x2: scr.sx + 20, y2: scr.sy + 10 };
+          if (overlapsAny(placedLabels, rect)) continue;
+          placedLabels.push(rect);
+
           ctx.save();
           ctx.translate(sh.x, sh.z);
           ctx.rotate(-cam.rotationRad);
@@ -1860,13 +2189,21 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           }
         }
 
-        if (cam.zoom < 0.36) {
+        if (cam.zoom < 0.38) {
+          const distAlpha = cam.zoom <= 0.24 ? 1 : Math.max(0, (0.38 - cam.zoom) / 0.14);
           const dFontSize = 12 * invZ;
+          ctx.save();
+          ctx.globalAlpha = distAlpha;
           ctx.font = `700 ${dFontSize}px "Plus Jakarta Sans", sans-serif`;
           for (const d of DISTRICTS) {
             if (d.labelX < viewMinX || d.labelX > viewMaxX || d.labelZ < viewMinZ || d.labelZ > viewMaxZ) {
               continue;
             }
+            const scr = worldToScreen2D(d.labelX, d.labelZ);
+            const halfW = d.name.length * 3.8 + 8;
+            const rect: ScreenRect = { x1: scr.sx - halfW, y1: scr.sy - 9, x2: scr.sx + halfW, y2: scr.sy + 9 };
+            if (overlapsAny(placedLabels, rect)) continue;
+            placedLabels.push(rect);
             ctx.save();
             ctx.translate(d.labelX, d.labelZ);
             ctx.rotate(-cam.rotationRad);
@@ -1877,6 +2214,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             ctx.fillText(d.name.toUpperCase(), 0, 0);
             ctx.restore();
           }
+          ctx.restore();
         }
         ctx.restore();
 
@@ -1885,6 +2223,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           const isFarOverview = cam.zoom < 0.14;
           const baseR = (isFarOverview ? 6.0 : 8.0) * invZ;
           for (const poi of PARADISE_POIS) {
+            if (!s.layers.poiCategories[poi.type]) continue;
             if (poi.x < viewMinX || poi.x > viewMaxX || poi.z < viewMinZ || poi.z > viewMaxZ) continue;
             const meta = POI_CATEGORY_META[poi.type];
             const color = isDark ? meta.colorDark : meta.colorLight;
@@ -1966,7 +2305,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           }
         }
 
-        // 11. Selected Inspection Pin
+        // 11. Selected Inspection Pin & Crow-Flies Bearing Line
         const sameAsDest =
           s.selectedPin &&
           s.activeRoute &&
@@ -1976,10 +2315,54 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           ) < 4;
 
         if (s.selectedPin && !sameAsDest) {
+          const pinDistM = Math.hypot(s.selectedPin.x - sc.x, s.selectedPin.z - sc.z);
+          if (pinDistM > 28) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.setLineDash([7 * invZ, 6 * invZ]);
+            ctx.moveTo(sc.x, sc.z);
+            ctx.lineTo(s.selectedPin.x, s.selectedPin.z);
+            ctx.lineWidth = 1.6 * invZ;
+            ctx.strokeStyle = isDark ? 'rgba(248, 113, 113, 0.58)' : 'rgba(220, 38, 38, 0.48)';
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            if (pinDistM * cam.zoom >= 70) {
+              const midX = (sc.x + s.selectedPin.x) * 0.5;
+              const midZ = (sc.z + s.selectedPin.z) * 0.5;
+              const dLabel = formatMapDistance(pinDistM, s.unit);
+              ctx.translate(midX, midZ);
+              ctx.rotate(-cam.rotationRad);
+              ctx.font = `600 ${9.5 * invZ}px "JetBrains Mono", monospace`;
+              const tw = (dLabel.length * 6.2 + 12) * invZ;
+              const th = 16 * invZ;
+              ctx.beginPath();
+              ctx.roundRect(-tw * 0.5, -th * 0.5, tw, th, 4 * invZ);
+              ctx.fillStyle = isDark ? 'rgba(22, 24, 28, 0.9)' : 'rgba(255, 255, 255, 0.92)';
+              ctx.fill();
+              ctx.lineWidth = 1 * invZ;
+              ctx.strokeStyle = isDark ? 'rgba(248, 113, 113, 0.5)' : 'rgba(220, 38, 38, 0.4)';
+              ctx.stroke();
+              ctx.fillStyle = isDark ? '#FCA5A5' : '#B91C1C';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(dLabel, 0, 0.5 * invZ);
+            }
+            ctx.restore();
+          }
+
           ctx.save();
           ctx.translate(s.selectedPin.x, s.selectedPin.z);
           ctx.rotate(-cam.rotationRad);
           const pr = 11 * invZ;
+          ctx.beginPath();
+          ctx.arc(0, 0, pr * 0.95, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(234, 67, 53, 0.16)';
+          ctx.fill();
+          ctx.lineWidth = 1.4 * invZ;
+          ctx.strokeStyle = 'rgba(234, 67, 53, 0.65)';
+          ctx.stroke();
+
           ctx.beginPath();
           ctx.arc(0, -pr * 1.2, pr * 0.72, Math.PI * 0.85, Math.PI * 2.15);
           ctx.lineTo(0, 0);
@@ -1993,6 +2376,21 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           ctx.arc(0, -pr * 1.2, pr * 0.28, 0, Math.PI * 2);
           ctx.fillStyle = '#FFFFFF';
           ctx.fill();
+          ctx.restore();
+        }
+
+        // Step Preview Highlight Ring (from Turn-by-Turn list click)
+        if (s.stepPreviewPin) {
+          ctx.save();
+          ctx.translate(s.stepPreviewPin.x, s.stepPreviewPin.z);
+          const sr = 16 * invZ;
+          ctx.beginPath();
+          ctx.arc(0, 0, sr, 0, Math.PI * 2);
+          ctx.fillStyle = isDark ? 'rgba(251, 191, 36, 0.22)' : 'rgba(245, 158, 11, 0.2)';
+          ctx.fill();
+          ctx.lineWidth = 2.2 * invZ;
+          ctx.strokeStyle = '#F59E0B';
+          ctx.stroke();
           ctx.restore();
         }
 
@@ -2026,6 +2424,75 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           ctx.fillStyle = '#FFFFFF';
           ctx.fill();
           ctx.restore();
+        }
+
+        // 11c. Remote Players & Rivals (2D)
+        if (s.frame.players && s.frame.players.length > 0) {
+          for (let pi = 0; pi < s.frame.players.length; pi++) {
+            const rp = s.frame.players[pi];
+            const scr = worldToScreen2D(rp.x, rp.z);
+            if (scr.sx < -40 || scr.sx > width + 40 || scr.sy < -40 || scr.sy > height + 40) {
+              continue;
+            }
+            hitCache.players.push({ player: rp, sx: scr.sx, sy: scr.sy });
+            const paint = resolvePaintInfo(rp.paintColour, rp.paintPalette);
+            const rColor = rp.crashing ? '#EF4444' : paint.hex;
+            const pr = 9.5 * invZ;
+
+            ctx.save();
+            ctx.translate(rp.x, rp.z);
+
+            if (rp.crashing) {
+              ctx.beginPath();
+              ctx.arc(0, 0, pr * 1.65, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+              ctx.lineWidth = 2.0 * invZ;
+              ctx.stroke();
+            }
+
+            ctx.save();
+            ctx.rotate((rp.headingDeg * Math.PI) / 180);
+            ctx.beginPath();
+            ctx.moveTo(0, -pr * 1.1);
+            ctx.lineTo(pr * 0.76, pr * 0.8);
+            ctx.lineTo(0, pr * 0.36);
+            ctx.lineTo(-pr * 0.76, pr * 0.8);
+            ctx.closePath();
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 2.0 * invZ;
+            ctx.strokeStyle = isDark ? '#16181C' : '#FFFFFF';
+            ctx.stroke();
+            ctx.fillStyle = rColor;
+            ctx.fill();
+            ctx.restore();
+
+            const tag =
+              rp.name ||
+              lookupVehicleById(rp.vehicleId)?.name ||
+              `Rival ${rp.slot + 1}`;
+            const halfW = Math.min(72, tag.length * 3.1 + 8);
+            const labelY = scr.sy + pr * cam.zoom + 11;
+            const labelRect: ScreenRect = {
+              x1: scr.sx - halfW,
+              y1: labelY - 7,
+              x2: scr.sx + halfW,
+              y2: labelY + 7,
+            };
+            if (!overlapsAny(placedLabels, labelRect)) {
+              placedLabels.push(labelRect);
+              ctx.rotate(-cam.rotationRad);
+              ctx.font = `600 ${10 * invZ}px "Plus Jakarta Sans", sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.lineWidth = 3 * invZ;
+              ctx.strokeStyle = isDark ? 'rgba(22,24,28,0.95)' : 'rgba(255,255,255,0.95)';
+              ctx.strokeText(tag, 0, pr + 11 * invZ);
+              ctx.fillStyle = rp.crashing ? '#F87171' : isDark ? '#F3F4F6' : '#181A1F';
+              ctx.fillText(tag, 0, pr + 11 * invZ);
+            }
+
+            ctx.restore();
+          }
         }
 
         // 12. Real-Time GPS Marker
@@ -2491,7 +2958,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         ctx.restore();
 
         // 5c. 2.5D Extruded Urban Building Massing (subtle translucent architectural blocks)
-        if (cam.zoom >= 0.17 && tiltT > 0.08) {
+        if (s.layers.buildings && cam.zoom >= 0.17 && tiltT > 0.08) {
           const uMinGX = Math.floor(vMinX / URBAN_CELL_SIZE) - 1;
           const uMaxGX = Math.floor(vMaxX / URBAN_CELL_SIZE) + 1;
           const uMinGZ = Math.floor(vMinZ / URBAN_CELL_SIZE) - 1;
@@ -2898,61 +3365,65 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           }
         }
 
-        // 8. 3D Collectibles (Smashes & Billboards projected at exact world Y)
-        if (s.layers.collectibles && cam.zoom >= 0.11) {
+        // 8. 3D Collectibles (Smash Gates & Billboards projected at exact world Y)
+        if ((s.layers.smashGates || s.layers.billboards) && cam.zoom >= 0.11) {
           ctx.save();
           ctx.strokeStyle = isDark ? '#111827' : '#FFFFFF';
           ctx.lineWidth = 1.2;
           const sr = 4.5;
 
-          ctx.fillStyle = isDark ? '#FBBF24' : '#F59E0B';
-          ctx.beginPath();
-          for (let i = 0; i < SMASH_GATE_COORDS.length; i += 3) {
-            const sxW = SMASH_GATE_COORDS[i];
-            const syW = SMASH_GATE_COORDS[i + 1] + 1.2;
-            const szW = SMASH_GATE_COORDS[i + 2];
-            if (sxW < vMinX || sxW > vMaxX || szW < vMinZ || szW > vMaxZ) continue;
-            const pt = projectPoint3D(camProj, sxW, syW, szW);
-            if (!pt) continue;
-            hitCache.collectibles.push({
-              x: sxW,
-              y: SMASH_GATE_COORDS[i + 1],
-              z: szW,
-              sx: pt.sx,
-              sy: pt.sy,
-              label: `Smash Gate #${i / 3 + 1}`,
-            });
-            ctx.moveTo(pt.sx, pt.sy - sr);
-            ctx.lineTo(pt.sx + sr, pt.sy);
-            ctx.lineTo(pt.sx, pt.sy + sr);
-            ctx.lineTo(pt.sx - sr, pt.sy);
-            ctx.closePath();
+          if (s.layers.smashGates) {
+            ctx.fillStyle = isDark ? '#FBBF24' : '#F59E0B';
+            ctx.beginPath();
+            for (let i = 0; i < SMASH_GATE_COORDS.length; i += 3) {
+              const sxW = SMASH_GATE_COORDS[i];
+              const syW = SMASH_GATE_COORDS[i + 1] + 1.2;
+              const szW = SMASH_GATE_COORDS[i + 2];
+              if (sxW < vMinX || sxW > vMaxX || szW < vMinZ || szW > vMaxZ) continue;
+              const pt = projectPoint3D(camProj, sxW, syW, szW);
+              if (!pt) continue;
+              hitCache.collectibles.push({
+                x: sxW,
+                y: SMASH_GATE_COORDS[i + 1],
+                z: szW,
+                sx: pt.sx,
+                sy: pt.sy,
+                label: `Smash Gate #${i / 3 + 1}`,
+              });
+              ctx.moveTo(pt.sx, pt.sy - sr);
+              ctx.lineTo(pt.sx + sr, pt.sy);
+              ctx.lineTo(pt.sx, pt.sy + sr);
+              ctx.lineTo(pt.sx - sr, pt.sy);
+              ctx.closePath();
+            }
+            ctx.fill();
+            ctx.stroke();
           }
-          ctx.fill();
-          ctx.stroke();
 
-          const br = sr * 0.9;
-          ctx.fillStyle = isDark ? '#F87171' : '#DC2626';
-          ctx.beginPath();
-          for (let i = 0; i < BILLBOARD_COORDS.length; i += 3) {
-            const bxW = BILLBOARD_COORDS[i];
-            const byW = BILLBOARD_COORDS[i + 1] + 2.5;
-            const bzW = BILLBOARD_COORDS[i + 2];
-            if (bxW < vMinX || bxW > vMaxX || bzW < vMinZ || bzW > vMaxZ) continue;
-            const pt = projectPoint3D(camProj, bxW, byW, bzW);
-            if (!pt) continue;
-            hitCache.collectibles.push({
-              x: bxW,
-              y: BILLBOARD_COORDS[i + 1],
-              z: bzW,
-              sx: pt.sx,
-              sy: pt.sy,
-              label: `Burnout Billboard #${i / 3 + 1}`,
-            });
-            ctx.rect(pt.sx - br, pt.sy - br, br * 2, br * 2);
+          if (s.layers.billboards) {
+            const br = sr * 0.9;
+            ctx.fillStyle = isDark ? '#F87171' : '#DC2626';
+            ctx.beginPath();
+            for (let i = 0; i < BILLBOARD_COORDS.length; i += 3) {
+              const bxW = BILLBOARD_COORDS[i];
+              const byW = BILLBOARD_COORDS[i + 1] + 2.5;
+              const bzW = BILLBOARD_COORDS[i + 2];
+              if (bxW < vMinX || bxW > vMaxX || bzW < vMinZ || bzW > vMaxZ) continue;
+              const pt = projectPoint3D(camProj, bxW, byW, bzW);
+              if (!pt) continue;
+              hitCache.collectibles.push({
+                x: bxW,
+                y: BILLBOARD_COORDS[i + 1],
+                z: bzW,
+                sx: pt.sx,
+                sy: pt.sy,
+                label: `Burnout Billboard #${i / 3 + 1}`,
+              });
+              ctx.rect(pt.sx - br, pt.sy - br, br * 2, br * 2);
+            }
+            ctx.fill();
+            ctx.stroke();
           }
-          ctx.fill();
-          ctx.stroke();
           ctx.restore();
         }
 
@@ -2964,7 +3435,11 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         for (const sh of HIGHWAY_SHIELDS) {
           if (sh.x < vMinX || sh.x > vMaxX || sh.z < vMinZ || sh.z > vMaxZ) continue;
           const pt = projectPoint3D(camProj, sh.x, sh.y, sh.z);
-          if (!pt) continue;
+          if (!pt || pt.sy < 12 || pt.sy > height - 12) continue;
+          const rect: ScreenRect = { x1: pt.sx - 20, y1: pt.sy - 10, x2: pt.sx + 20, y2: pt.sy + 10 };
+          if (overlapsAny(placedLabels, rect)) continue;
+          placedLabels.push(rect);
+
           const sw = 36;
           const shH = 17;
           ctx.beginPath();
@@ -2999,7 +3474,10 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           }
         }
 
-        if (cam.zoom < 0.36) {
+        if (cam.zoom < 0.38) {
+          const distAlpha = cam.zoom <= 0.24 ? 1 : Math.max(0, (0.38 - cam.zoom) / 0.14);
+          ctx.save();
+          ctx.globalAlpha = distAlpha;
           ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
           for (const d of DISTRICTS) {
             if (d.labelX < vMinX || d.labelX > vMaxX || d.labelZ < vMinZ || d.labelZ > vMaxZ) continue;
@@ -3010,12 +3488,18 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
               d.labelZ
             );
             if (!pt) continue;
+            const halfW = d.name.length * 3.8 + 8;
+            const rect: ScreenRect = { x1: pt.sx - halfW, y1: pt.sy - 9, x2: pt.sx + halfW, y2: pt.sy + 9 };
+            if (overlapsAny(placedLabels, rect)) continue;
+            placedLabels.push(rect);
+
             ctx.lineWidth = 3;
             ctx.strokeStyle = isDark ? 'rgba(30,35,43,0.92)' : 'rgba(244,245,246,0.95)';
             ctx.strokeText(d.name.toUpperCase(), pt.sx, pt.sy);
             ctx.fillStyle = isDark ? '#9AA0A6' : '#5F6368';
             ctx.fillText(d.name.toUpperCase(), pt.sx, pt.sy);
           }
+          ctx.restore();
         }
         ctx.restore();
 
@@ -3026,6 +3510,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           const sortedPois: Array<{ poi: MapPOI; basePt: NonNullable<ReturnType<typeof projectPoint3D>>; headPt: NonNullable<ReturnType<typeof projectPoint3D>> }> = [];
 
           for (const poi of PARADISE_POIS) {
+            if (!s.layers.poiCategories[poi.type]) continue;
             if (poi.x < vMinX || poi.x > vMaxX || poi.z < vMinZ || poi.z > vMaxZ) continue;
             const py = poi.y ?? sampleTerrainY(poi.x, poi.z);
             const basePt = projectPoint3D(camProj, poi.x, py, poi.z);
@@ -3127,7 +3612,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           }
         }
 
-        // 11. Selected Inspection Pin & Active Destination Marker in 3D
+        // 11. Selected Inspection Pin, Crow-Flies Bearing Line & Step Preview in 3D
         const sameAsDest =
           s.selectedPin &&
           s.activeRoute &&
@@ -3138,11 +3623,80 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
 
         if (s.selectedPin && !sameAsDest) {
           const pinY = s.selectedPin.y ?? Math.max(0, sampleTerrainY(s.selectedPin.x, s.selectedPin.z));
+          const pinDistM = Math.hypot(s.selectedPin.x - sc.x, s.selectedPin.z - sc.z);
+          if (pinDistM > 28) {
+            const bSeg = clipAndProjectSeg(
+              camProj,
+              sc.x,
+              sc.y + 0.7,
+              sc.z,
+              s.selectedPin.x,
+              pinY + 0.7,
+              s.selectedPin.z
+            );
+            if (bSeg) {
+              ctx.save();
+              ctx.setLineDash([7, 6]);
+              ctx.lineWidth = 1.8;
+              ctx.strokeStyle = isDark ? 'rgba(248, 113, 113, 0.58)' : 'rgba(220, 38, 38, 0.5)';
+              ctx.beginPath();
+              ctx.moveTo(bSeg.sx1, bSeg.sy1);
+              ctx.lineTo(bSeg.sx2, bSeg.sy2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              if (Math.hypot(bSeg.sx2 - bSeg.sx1, bSeg.sy2 - bSeg.sy1) >= 70) {
+                const mx = (bSeg.sx1 + bSeg.sx2) * 0.5;
+                const my = (bSeg.sy1 + bSeg.sy2) * 0.5;
+                const dLabel = formatMapDistance(pinDistM, s.unit);
+                ctx.font = '600 9.5px "JetBrains Mono", monospace';
+                const tw = dLabel.length * 6.2 + 12;
+                const th = 16;
+                ctx.beginPath();
+                ctx.roundRect(mx - tw * 0.5, my - th * 0.5, tw, th, 4);
+                ctx.fillStyle = isDark ? 'rgba(22, 24, 28, 0.9)' : 'rgba(255, 255, 255, 0.92)';
+                ctx.fill();
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = isDark ? 'rgba(248, 113, 113, 0.5)' : 'rgba(220, 38, 38, 0.42)';
+                ctx.stroke();
+                ctx.fillStyle = isDark ? '#FCA5A5' : '#B91C1C';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(dLabel, mx, my + 0.5);
+              }
+              ctx.restore();
+            }
+          }
+
+          const groundY = Math.max(0, sampleTerrainY(s.selectedPin.x, s.selectedPin.z));
           const pPt = projectPoint3D(camProj, s.selectedPin.x, pinY, s.selectedPin.z);
           if (pPt) {
+            if (pinY - groundY > 3.5) {
+              const gPt = projectPoint3D(camProj, s.selectedPin.x, groundY, s.selectedPin.z);
+              if (gPt) {
+                ctx.save();
+                ctx.setLineDash([3, 3]);
+                ctx.strokeStyle = 'rgba(234, 67, 53, 0.6)';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(pPt.sx, pPt.sy);
+                ctx.lineTo(gPt.sx, gPt.sy);
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
+
             ctx.save();
             ctx.translate(pPt.sx, pPt.sy);
             const pr = 12;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, pr * 0.72, pr * 0.36, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(234, 67, 53, 0.18)';
+            ctx.fill();
+            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = 'rgba(234, 67, 53, 0.65)';
+            ctx.stroke();
+
             ctx.beginPath();
             ctx.arc(0, -pr * 1.25, pr * 0.72, Math.PI * 0.85, Math.PI * 2.15);
             ctx.lineTo(0, 0);
@@ -3156,6 +3710,22 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             ctx.arc(0, -pr * 1.25, pr * 0.28, 0, Math.PI * 2);
             ctx.fillStyle = '#FFFFFF';
             ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        if (s.stepPreviewPin) {
+          const spY = s.stepPreviewPin.y ?? Math.max(0, sampleTerrainY(s.stepPreviewPin.x, s.stepPreviewPin.z));
+          const spPt = projectPoint3D(camProj, s.stepPreviewPin.x, spY + 0.8, s.stepPreviewPin.z);
+          if (spPt) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(spPt.sx, spPt.sy, 17, 10, 0, 0, Math.PI * 2);
+            ctx.fillStyle = isDark ? 'rgba(251, 191, 36, 0.24)' : 'rgba(245, 158, 11, 0.2)';
+            ctx.fill();
+            ctx.lineWidth = 2.2;
+            ctx.strokeStyle = '#F59E0B';
+            ctx.stroke();
             ctx.restore();
           }
         }
@@ -3191,6 +3761,86 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             ctx.arc(0, -pr * 1.3, pr * 0.28, 0, Math.PI * 2);
             ctx.fillStyle = '#FFFFFF';
             ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // 11c. Remote Players & Rivals (3D Perspective)
+        if (s.frame.players && s.frame.players.length > 0) {
+          const pitchSquashY = Math.max(0.58, Math.cos(camProj.pitchRad * 0.65));
+          for (let pi = 0; pi < s.frame.players.length; pi++) {
+            const rp = s.frame.players[pi];
+            const rpPt = projectPoint3D(camProj, rp.x, rp.y + 0.55, rp.z);
+            if (!rpPt) continue;
+            hitCache.players.push({ player: rp, sx: rpPt.sx, sy: rpPt.sy });
+
+            const rHeadRad = (rp.headingDeg * Math.PI) / 180;
+            const rFwd = projectPoint3D(
+              camProj,
+              rp.x + Math.sin(rHeadRad) * 16,
+              rp.y + 0.55,
+              rp.z - Math.cos(rHeadRad) * 16
+            );
+            const rScreenHeading = rFwd
+              ? Math.atan2(rFwd.sy - rpPt.sy, rFwd.sx - rpPt.sx) + Math.PI * 0.5
+              : rHeadRad + cam.rotationRad;
+
+            const paint = resolvePaintInfo(rp.paintColour, rp.paintPalette);
+            const rColor = rp.crashing ? '#EF4444' : paint.hex;
+            const pr = 10;
+
+            ctx.save();
+            ctx.translate(rpPt.sx, rpPt.sy);
+
+            if (rp.crashing) {
+              ctx.beginPath();
+              ctx.ellipse(0, 0, pr * 1.65, pr * 1.65 * pitchSquashY, 0, 0, Math.PI * 2);
+              ctx.strokeStyle = 'rgba(239, 68, 68, 0.78)';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+
+            ctx.save();
+            ctx.scale(1, Math.max(0.72, pitchSquashY));
+            ctx.rotate(rScreenHeading);
+            ctx.beginPath();
+            ctx.moveTo(0, -pr * 1.1);
+            ctx.lineTo(pr * 0.78, pr * 0.8);
+            ctx.lineTo(0, pr * 0.36);
+            ctx.lineTo(-pr * 0.78, pr * 0.8);
+            ctx.closePath();
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 2.0;
+            ctx.strokeStyle = isDark ? '#16181C' : '#FFFFFF';
+            ctx.stroke();
+            ctx.fillStyle = rColor;
+            ctx.fill();
+            ctx.restore();
+
+            const tag =
+              rp.name ||
+              lookupVehicleById(rp.vehicleId)?.name ||
+              `Rival ${rp.slot + 1}`;
+            const halfW = Math.min(72, tag.length * 3.1 + 8);
+            const labelY = rpPt.sy - 17;
+            const labelRect: ScreenRect = {
+              x1: rpPt.sx - halfW,
+              y1: labelY - 7,
+              x2: rpPt.sx + halfW,
+              y2: labelY + 7,
+            };
+            if (!overlapsAny(placedLabels, labelRect)) {
+              placedLabels.push(labelRect);
+              ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.lineWidth = 3;
+              ctx.strokeStyle = isDark ? 'rgba(22,24,28,0.95)' : 'rgba(255,255,255,0.95)';
+              ctx.strokeText(tag, 0, -17);
+              ctx.fillStyle = rp.crashing ? '#F87171' : isDark ? '#F3F4F6' : '#181A1F';
+              ctx.fillText(tag, 0, -17);
+            }
+
             ctx.restore();
           }
         }
@@ -3279,14 +3929,300 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         }
       }
 
-      // 13. Compass Bezel (shared overlay)
+      // 12b. Off-Screen Directional Edge Beacons (Car GPS when panned away & Destination)
+      const projectWorldEdgeScreen = (wx: number, wy: number, wz: number) => {
+        if (!is25DActive) {
+          const centerYOffset =
+            s.followCar && s.headingUp
+              ? s.activeRoute
+                ? height * 0.64
+                : height * 0.59
+              : height * 0.5;
+          const cosR = Math.cos(cam.rotationRad);
+          const sinR = Math.sin(cam.rotationRad);
+          const dx = (wx - cam.x) * cam.zoom;
+          const dz = (wz - cam.z) * cam.zoom;
+          return {
+            sx: width * 0.5 + dx * cosR - dz * sinR,
+            sy: centerYOffset + dx * sinR + dz * cosR,
+            behind: false,
+            dirX: dx * cosR - dz * sinR,
+            dirY: dx * sinR + dz * cosR,
+          };
+        }
+        const cs = toCamSpace(camProj, wx, wy, wz);
+        if (cs.depth >= MIN_DEPTH_M) {
+          const scale = camProj.focalPx / cs.depth;
+          const sx = camProj.cxScreen + cs.rx * scale;
+          const sy = camProj.cyScreen + cs.yw * scale;
+          return {
+            sx,
+            sy,
+            behind: false,
+            dirX: sx - camProj.cxScreen,
+            dirY: sy - camProj.cyScreen,
+          };
+        }
+        return {
+          sx: -9999,
+          sy: -9999,
+          behind: true,
+          dirX: cs.rx,
+          dirY: cs.yw,
+        };
+      };
+
+      const drawEdgeBeacon = (
+        wx: number,
+        wy: number,
+        wz: number,
+        distM: number,
+        fillHex: string,
+        strokeHex: string
+      ): { sx: number; sy: number } | null => {
+        const p = projectWorldEdgeScreen(wx, wy, wz);
+        const marginX = 48;
+        const marginTop = 76;
+        const marginBottom = width < 640 ? 96 : 64;
+        if (
+          !p.behind &&
+          p.sx >= marginX &&
+          p.sx <= width - marginX &&
+          p.sy >= marginTop &&
+          p.sy <= height - marginBottom
+        ) {
+          return null;
+        }
+        const len = Math.hypot(p.dirX, p.dirY);
+        if (len < 1e-3) return null;
+        const ux = p.dirX / len;
+        const uy = p.dirY / len;
+        const cx = width * 0.5;
+        const cy = height * 0.5;
+        const halfW = Math.max(40, width * 0.5 - marginX);
+        const maxUp = Math.max(40, cy - marginTop);
+        const maxDown = Math.max(40, height - marginBottom - cy);
+        const tx = ux !== 0 ? halfW / Math.abs(ux) : Infinity;
+        const ty = uy < 0 ? maxUp / Math.abs(uy) : uy > 0 ? maxDown / uy : Infinity;
+        const t = Math.min(tx, ty);
+        const ex = cx + ux * t;
+        const ey = cy + uy * t;
+
+        const ang = Math.atan2(uy, ux);
+        const label = formatMapDistance(distM, s.unit);
+        ctx.save();
+        ctx.translate(ex, ey);
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.34)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.fillStyle = fillHex;
+        ctx.fill();
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = strokeHex;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(6.5, 0);
+        ctx.lineTo(-4.5, -5);
+        ctx.lineTo(-2.2, 0);
+        ctx.lineTo(-4.5, 5);
+        ctx.closePath();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.restore();
+
+        ctx.font = '700 9.5px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const tw = label.length * 6 + 10;
+        const labelOffY = ey > height - 115 ? -24 : 24;
+        ctx.beginPath();
+        ctx.roundRect(-tw * 0.5, labelOffY - 7.5, tw, 15, 4);
+        ctx.fillStyle = isDark ? 'rgba(22, 24, 28, 0.92)' : 'rgba(255, 255, 255, 0.94)';
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.14)';
+        ctx.stroke();
+        ctx.fillStyle = isDark ? '#ECEFF4' : '#181A1F';
+        ctx.fillText(label, 0, labelOffY + 0.5);
+        ctx.restore();
+        return { sx: ex, sy: ey };
+      };
+
+      const nextCarEdgeHit = !s.followCar
+        ? drawEdgeBeacon(
+            sc.x,
+            sc.y + 0.55,
+            sc.z,
+            Math.hypot(sc.x - cam.x, sc.z - cam.z),
+            '#1A73E8',
+            '#FFFFFF'
+          )
+        : null;
+
+      if (s.activeRoute) {
+        const dest = s.activeRoute.destination;
+        const destDistM = Math.hypot(dest.x - sc.x, dest.z - sc.z);
+        drawEdgeBeacon(
+          dest.x,
+          dest.y ?? sampleTerrainY(dest.x, dest.z),
+          dest.z,
+          destDistM,
+          isDark ? '#10B981' : '#059669',
+          '#FFFFFF'
+        );
+      }
+
+      carEdgeHitRef.current = nextCarEdgeHit;
+
+      // 12c. Resolve Desktop Hover Target + Draw Highlight & Callout Tooltip
       const isHeadingMode = s.followCar && s.headingUp;
       const { x: compassX, y: compassY } = getCompassPosition(width);
       const compassR = 20;
 
+      hoveredTargetRef.current = null;
+      const hPtr = pointerHoverScreenRef.current;
+      if (hPtr && gestureRef.current.activePointers.size === 0) {
+        if (Math.hypot(hPtr.sx - compassX, hPtr.sy - compassY) <= 24) {
+          hoveredTargetRef.current = {
+            kind: 'compass',
+            label: !s.followCar && Math.abs(cam.rotationRad) > 0.03 ? 'Reset North-Up' : isHeadingMode ? 'Switch to North-Up' : 'Switch to Heading-Up',
+            markerSx: compassX,
+            markerSy: compassY,
+          };
+        } else if (
+          nextCarEdgeHit &&
+          Math.hypot(hPtr.sx - nextCarEdgeHit.sx, hPtr.sy - nextCarEdgeHit.sy) <= 24
+        ) {
+          hoveredTargetRef.current = {
+            kind: 'car_edge',
+            label: 'Back to GPS Marker',
+            markerSx: nextCarEdgeHit.sx,
+            markerSy: nextCarEdgeHit.sy,
+          };
+        } else {
+          let bestDist = 24;
+          for (let i = 0; i < hitCache.players.length; i++) {
+            const entry = hitCache.players[i];
+            const d = Math.hypot(entry.sx - hPtr.sx, entry.sy - hPtr.sy);
+            if (d < bestDist) {
+              bestDist = d;
+              const vName = lookupVehicleById(entry.player.vehicleId)?.name;
+              const pName = entry.player.name || vName || `Rival ${entry.player.slot + 1}`;
+              hoveredTargetRef.current = {
+                kind: 'player',
+                label: pName,
+                sub: formatMapDistance(Math.hypot(entry.player.x - sc.x, entry.player.z - sc.z), s.unit),
+                markerSx: entry.sx,
+                markerSy: entry.sy,
+              };
+            }
+          }
+          if (!hoveredTargetRef.current && s.layers.pois) {
+            bestDist = 22;
+            for (let i = 0; i < hitCache.pois.length; i++) {
+              const entry = hitCache.pois[i];
+              const d = Math.hypot(entry.sx - hPtr.sx, entry.sy - hPtr.sy);
+              if (d < bestDist) {
+                bestDist = d;
+                hoveredTargetRef.current = {
+                  kind: 'poi',
+                  label: entry.poi.name,
+                  sub: `${POI_CATEGORY_META[entry.poi.type].label} · ${formatMapDistance(
+                    Math.hypot(entry.poi.x - sc.x, entry.poi.z - sc.z),
+                    s.unit
+                  )}`,
+                  markerSx: entry.sx,
+                  markerSy: entry.sy,
+                };
+              }
+            }
+          }
+          if (!hoveredTargetRef.current && (s.layers.smashGates || s.layers.billboards)) {
+            bestDist = 16;
+            for (let i = 0; i < hitCache.collectibles.length; i++) {
+              const entry = hitCache.collectibles[i];
+              const d = Math.hypot(entry.sx - hPtr.sx, entry.sy - hPtr.sy);
+              if (d < bestDist) {
+                bestDist = d;
+                hoveredTargetRef.current = {
+                  kind: 'collectible',
+                  label: entry.label,
+                  sub: formatMapDistance(Math.hypot(entry.x - sc.x, entry.z - sc.z), s.unit),
+                  markerSx: entry.sx,
+                  markerSy: entry.sy,
+                };
+              }
+            }
+          }
+        }
+      }
+
+      if (gestureRef.current.activePointers.size === 0) {
+        canvas.style.cursor = hoveredTargetRef.current ? 'pointer' : 'grab';
+      }
+
+      const hovered = hoveredTargetRef.current;
+      if (hovered && (hovered.kind === 'player' || hovered.kind === 'poi' || hovered.kind === 'collectible')) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(hovered.markerSx, hovered.markerSy, hovered.kind === 'collectible' ? 9 : 13, 0, Math.PI * 2);
+        ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.85)' : 'rgba(24, 26, 31, 0.72)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        const title = hovered.label;
+        const sub = hovered.sub || '';
+        ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+        const titleW = ctx.measureText(title).width;
+        ctx.font = '500 10px "Plus Jakarta Sans", sans-serif';
+        const subW = sub ? ctx.measureText(sub).width : 0;
+        const boxW = Math.max(titleW, subW) + 18;
+        const boxH = sub ? 34 : 22;
+        const bx = Math.max(12 + boxW * 0.5, Math.min(width - 12 - boxW * 0.5, hovered.markerSx));
+        const by = hovered.markerSy < 76 ? hovered.markerSy + 22 + boxH * 0.5 : hovered.markerSy - 18 - boxH * 0.5;
+
+        ctx.shadowColor = isDark ? 'rgba(0,0,0,0.45)' : 'rgba(15,23,42,0.16)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx - boxW * 0.5, by - boxH * 0.5, boxW, boxH, 8);
+        ctx.fillStyle = isDark ? 'rgba(22, 24, 28, 0.96)' : 'rgba(255, 255, 255, 0.97)';
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.12)';
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = isDark ? '#ECEFF4' : '#181A1F';
+        ctx.fillText(title, bx, sub ? by - 6.5 : by);
+        if (sub) {
+          ctx.font = '500 10px "Plus Jakarta Sans", sans-serif';
+          ctx.fillStyle = isDark ? '#9AA1AD' : '#5A606B';
+          ctx.fillText(sub, bx, by + 7.5);
+        }
+        ctx.restore();
+      }
+
+      // 13. Compass Bezel (shared overlay)
+      const isCompassHovered = hovered?.kind === 'compass';
+
       ctx.save();
       ctx.translate(compassX, compassY);
-      ctx.globalAlpha = isHeadingMode ? 0.94 : 0.78;
+      ctx.globalAlpha = isHeadingMode || isCompassHovered ? 0.96 : 0.8;
 
       ctx.save();
       ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(15, 23, 42, 0.14)';
@@ -3294,17 +4230,17 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       ctx.shadowOffsetY = 2;
       ctx.beginPath();
       ctx.arc(0, 0, compassR, 0, Math.PI * 2);
-      ctx.fillStyle = isDark ? 'rgba(22, 24, 29, 0.82)' : 'rgba(255, 255, 255, 0.88)';
+      ctx.fillStyle = isDark ? 'rgba(22, 24, 29, 0.86)' : 'rgba(255, 255, 255, 0.92)';
       ctx.fill();
       ctx.restore();
 
       ctx.beginPath();
       ctx.arc(0, 0, compassR, 0, Math.PI * 2);
-      ctx.lineWidth = isHeadingMode ? 1.35 : 1;
-      ctx.strokeStyle = isHeadingMode
+      ctx.lineWidth = isHeadingMode || isCompassHovered ? 1.5 : 1;
+      ctx.strokeStyle = isHeadingMode || isCompassHovered
         ? isDark
-          ? 'rgba(138, 180, 248, 0.65)'
-          : 'rgba(26, 115, 232, 0.5)'
+          ? 'rgba(138, 180, 248, 0.78)'
+          : 'rgba(26, 115, 232, 0.65)'
         : isDark
           ? 'rgba(60, 68, 82, 0.75)'
           : 'rgba(218, 220, 224, 0.88)';
@@ -3438,13 +4374,31 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
 
       ctx.restore();
 
-      rafId = window.requestAnimationFrame(render);
+      if (!disposed && stillMoving) {
+        if (
+          useWebGL3D &&
+          glScene?.isSoftwareRenderer() &&
+          gestureRef.current.activePointers.size === 0
+        ) {
+          if (softwareTimerId === 0) {
+            softwareTimerId = window.setTimeout(() => {
+              softwareTimerId = 0;
+              scheduleRender();
+            }, 34);
+          }
+        } else {
+          scheduleRender();
+        }
+      }
     };
 
-    rafId = window.requestAnimationFrame(render);
+    scheduleRender();
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
+      disposed = true;
+      scheduleRenderRef.current = () => {};
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      if (softwareTimerId !== 0) window.clearTimeout(softwareTimerId);
+      window.removeEventListener('resize', onResize);
     };
   }, []);
 
@@ -3494,17 +4448,27 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     } else {
       cam.zoom = clamped;
     }
+    scheduleRenderRef.current();
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
     const g = gestureRef.current;
+    panVelRef.current.vx = 0;
+    panVelRef.current.vz = 0;
+    rotTargetRef.current = null;
     g.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    g.lastMoveTime = performance.now();
     if (g.activePointers.size === 1) {
       g.dragStartScreen = { x: e.clientX, y: e.clientY };
       g.dragMoved = false;
+      g.isRightDrag = e.button === 2 || (e.buttons & 2) !== 0;
       g.lastPinchDist = null;
       g.lastPinchMid = null;
+      g.lastPinchAngle = null;
+      g.pinchRotAccum = 0;
+      g.pinchRotUnlocked = false;
+      e.currentTarget.style.cursor = 'grabbing';
     } else if (g.activePointers.size === 2) {
       const pts = Array.from(g.activePointers.values());
       g.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -3512,26 +4476,56 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         x: (pts[0].x + pts[1].x) * 0.5,
         y: (pts[0].y + pts[1].y) * 0.5,
       };
+      g.lastPinchAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+      g.pinchRotAccum = 0;
+      g.pinchRotUnlocked = false;
+      g.isRightDrag = false;
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const g = gestureRef.current;
-    const prev = g.activePointers.get(e.pointerId);
-    if (!prev) return;
-    g.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
     const rect = e.currentTarget.getBoundingClientRect();
+    const prev = g.activePointers.get(e.pointerId);
+
+    if (!prev) {
+      if (e.pointerType === 'mouse' && g.activePointers.size === 0) {
+        pointerHoverScreenRef.current = {
+          sx: e.clientX - rect.left,
+          sy: e.clientY - rect.top,
+        };
+        scheduleRenderRef.current();
+      }
+      return;
+    }
+    pointerHoverScreenRef.current = null;
+    g.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (g.activePointers.size === 2) {
       flyTargetRef.current = null;
       followZoomTargetRef.current = null;
+      zoomAnimRef.current = null;
       const pts = Array.from(g.activePointers.values());
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       const mid = {
         x: (pts[0].x + pts[1].x) * 0.5,
         y: (pts[0].y + pts[1].y) * 0.5,
       };
+      const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+
+      if (g.lastPinchAngle !== null) {
+        let dAng = angle - g.lastPinchAngle;
+        while (dAng > Math.PI) dAng -= Math.PI * 2;
+        while (dAng < -Math.PI) dAng += Math.PI * 2;
+        g.pinchRotAccum += Math.abs(dAng);
+        if (!g.pinchRotUnlocked && g.pinchRotAccum > 0.055) {
+          g.pinchRotUnlocked = true;
+        }
+        if (g.pinchRotUnlocked) {
+          if (stateRef.current.followCar) onBreakFollow();
+          camRef.current.rotationRad += dAng;
+        }
+      }
 
       if (g.lastPinchMid) {
         const mdx = mid.x - g.lastPinchMid.x;
@@ -3556,7 +4550,9 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
 
       g.lastPinchDist = dist;
       g.lastPinchMid = mid;
+      g.lastPinchAngle = angle;
       g.dragMoved = true;
+      scheduleRenderRef.current();
       return;
     }
 
@@ -3567,14 +4563,32 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       );
       if (totalMoved > 6) {
         flyTargetRef.current = null;
+        zoomAnimRef.current = null;
         g.dragMoved = true;
         if (stateRef.current.followCar) onBreakFollow();
 
-        const proj = getCurrentProj(rect);
-        const wPrev = unprojectGround(proj, prev.x - rect.left, prev.y - rect.top);
-        const wCurr = unprojectGround(proj, e.clientX - rect.left, e.clientY - rect.top);
-        camRef.current.x += wPrev.x - wCurr.x;
-        camRef.current.z += wPrev.z - wCurr.z;
+        if (g.isRightDrag || e.shiftKey) {
+          const dxPx = e.clientX - prev.x;
+          camRef.current.rotationRad += dxPx * 0.0065;
+          panVelRef.current.vx = 0;
+          panVelRef.current.vz = 0;
+        } else {
+          const proj = getCurrentProj(rect);
+          const wPrev = unprojectGround(proj, prev.x - rect.left, prev.y - rect.top);
+          const wCurr = unprojectGround(proj, e.clientX - rect.left, e.clientY - rect.top);
+          const dwx = wPrev.x - wCurr.x;
+          const dwz = wPrev.z - wCurr.z;
+          camRef.current.x += dwx;
+          camRef.current.z += dwz;
+
+          const now = performance.now();
+          const dt = Math.max(8, now - g.lastMoveTime);
+          const scale16 = Math.min(1.5, 16 / dt);
+          panVelRef.current.vx = panVelRef.current.vx * 0.45 + dwx * scale16 * 0.55;
+          panVelRef.current.vz = panVelRef.current.vz * 0.45 + dwz * scale16 * 0.55;
+          g.lastMoveTime = now;
+        }
+        scheduleRenderRef.current();
       }
     }
   };
@@ -3583,20 +4597,50 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     const g = gestureRef.current;
     const wasMoved = g.dragMoved;
     const wasSingle = g.activePointers.size === 1;
+    const wasRightDrag = g.isRightDrag;
     g.activePointers.delete(e.pointerId);
     if (g.activePointers.size < 2) {
       g.lastPinchDist = null;
       g.lastPinchMid = null;
+      g.lastPinchAngle = null;
+      g.pinchRotAccum = 0;
+      g.pinchRotUnlocked = false;
+    }
+    if (g.activePointers.size === 0) {
+      g.isRightDrag = false;
+      e.currentTarget.style.cursor = 'grab';
+      if (wasMoved && performance.now() - g.lastMoveTime > 70) {
+        panVelRef.current.vx = 0;
+        panVelRef.current.vz = 0;
+      } else if (wasMoved) {
+        scheduleRenderRef.current();
+      }
     }
 
-    if (wasSingle && !wasMoved) {
+    if (wasSingle && !wasMoved && !wasRightDrag) {
+      panVelRef.current.vx = 0;
+      panVelRef.current.vz = 0;
       const rect = e.currentTarget.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
       const { x: compassX, y: compassY } = getCompassPosition(rect.width);
       if (Math.hypot(sx - compassX, sy - compassY) <= 26) {
         g.lastTap = null;
-        stateRef.current.onToggleHeadingUp();
+        if (!stateRef.current.followCar && Math.abs(camRef.current.rotationRad) > 0.03) {
+          rotTargetRef.current = 0;
+          scheduleRenderRef.current();
+        } else {
+          stateRef.current.onToggleHeadingUp();
+        }
+        return;
+      }
+
+      if (
+        carEdgeHitRef.current &&
+        Math.hypot(sx - carEdgeHitRef.current.sx, sy - carEdgeHitRef.current.sy) <= 26
+      ) {
+        g.lastTap = null;
+        stateRef.current.onRecenterCar();
         return;
       }
 
@@ -3608,7 +4652,11 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         Math.hypot(e.clientX - prevTap.x, e.clientY - prevTap.y) < 28
       ) {
         g.lastTap = null;
-        const world = screenToWorld(e.clientX, e.clientY);
+        let world = screenToWorld(e.clientX, e.clientY);
+        if (tiltFactorRef.current > 0.1 && glSceneRef.current && !glSceneRef.current.isContextLost()) {
+          const hit = glSceneRef.current.raycastPoint(sx, sy, rect.width, rect.height);
+          if (hit) world = { x: hit.x, z: hit.z };
+        }
         const nextZoom = Math.min(2.8, camRef.current.zoom * 1.85);
         if (stateRef.current.followCar) {
           const distFromCar = Math.hypot(
@@ -3623,17 +4671,41 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             if (stateRef.current.headingUp) {
               manualDriveZoomRef.current = true;
             }
-            camRef.current.zoom = nextZoom;
+            zoomAnimRef.current = {
+              targetZoom: nextZoom,
+              clientX: sx,
+              clientY: sy,
+              useAnchor: false,
+            };
           }
         } else {
           flyTargetRef.current = { x: world.x, z: world.z, zoom: nextZoom };
         }
+        scheduleRenderRef.current();
         return;
       }
       g.lastTap = { time: now, x: e.clientX, y: e.clientY };
 
       const s = stateRef.current;
       const hitCache = interactiveHitCacheRef.current;
+
+      // 0. Screen-space remote/rival player picking
+      if (hitCache.players.length > 0 && s.onSelectPlayer) {
+        let closestPlayer: RemotePlayerTelemetry | null = null;
+        let closestPx = 24;
+        for (let i = 0; i < hitCache.players.length; i++) {
+          const entry = hitCache.players[i];
+          const d = Math.hypot(entry.sx - sx, entry.sy - sy);
+          if (d < closestPx) {
+            closestPx = d;
+            closestPlayer = entry.player;
+          }
+        }
+        if (closestPlayer) {
+          s.onSelectPlayer(closestPlayer);
+          return;
+        }
+      }
 
       // 1. Screen-space POI picking (exact even for elevated 2.5D icons & pins)
       if (s.layers.pois) {
@@ -3655,7 +4727,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       }
 
       // 2. Screen-space collectible picking
-      if (s.layers.collectibles) {
+      if (s.layers.smashGates || s.layers.billboards) {
         let bestCollectible: { x: number; y: number; z: number; label: string } | null = null;
         let closestPx = 18;
         for (let i = 0; i < hitCache.collectibles.length; i++) {
@@ -3716,14 +4788,45 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     }
   };
 
+  const handlePointerLeave = () => {
+    pointerHoverScreenRef.current = null;
+    hoveredTargetRef.current = null;
+    if (canvasRef.current && gestureRef.current.activePointers.size === 0) {
+      canvasRef.current.style.cursor = 'grab';
+    }
+    scheduleRenderRef.current();
+  };
+
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     flyTargetRef.current = null;
     followZoomTargetRef.current = null;
+    panVelRef.current.vx = 0;
+    panVelRef.current.vz = 0;
     if (stateRef.current.followCar && stateRef.current.headingUp) {
       manualDriveZoomRef.current = true;
     }
-    const factor = e.deltaY < 0 ? 1.16 : 0.86;
-    zoomAtScreenPoint(e.clientX, e.clientY, camRef.current.zoom * factor);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const baseZoom = zoomAnimRef.current?.targetZoom ?? camRef.current.zoom;
+    const factor = e.deltaY < 0 ? 1.18 : 0.85;
+    const nextZoom = Math.max(0.05, Math.min(2.8, baseZoom * factor));
+
+    const prefersReducedMotion = Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
+    if (prefersReducedMotion) {
+      zoomAnimRef.current = null;
+      zoomAtScreenPoint(e.clientX, e.clientY, nextZoom);
+    } else {
+      zoomAnimRef.current = {
+        targetZoom: nextZoom,
+        clientX: sx,
+        clientY: sy,
+        useAnchor: true,
+      };
+      scheduleRenderRef.current();
+    }
   };
 
   return (
@@ -3739,6 +4842,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onPointerLeave={handlePointerLeave}
+        onContextMenu={(e) => e.preventDefault()}
         onWheel={handleWheel}
         className="relative z-10 block w-full h-full touch-none cursor-grab active:cursor-grabbing"
         aria-label="Interactive Paradise City Vector Map"

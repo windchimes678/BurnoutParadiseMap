@@ -438,6 +438,7 @@ export class Vector3DScene {
   private ndcVec = new THREE.Vector2();
   private contextLost = false;
   private currentTheme: DriveTheme;
+  private isSoftwareGl: boolean;
   private lastW = 0;
   private lastH = 0;
 
@@ -489,10 +490,12 @@ export class Vector3DScene {
   private constructor(
     renderer: THREE.WebGLRenderer,
     initialTheme: DriveTheme,
-    trafficArrows: Float32Array
+    trafficArrows: Float32Array,
+    isSoftwareGl: boolean
   ) {
     this.renderer = renderer;
     this.currentTheme = initialTheme;
+    this.isSoftwareGl = isSoftwareGl;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 20, 20000);
 
@@ -543,6 +546,14 @@ export class Vector3DScene {
     this.buildIslandBuildingsAndStructures();
     this.buildTrafficArrows(trafficArrows);
     this.scene.add(this.routeGroup);
+
+    if (!this.isSoftwareGl) {
+      try {
+        this.renderer.compile(this.scene, this.camera);
+      } catch {
+        // Ignore shader pre-warm failure
+      }
+    }
   }
 
   static create(
@@ -574,12 +585,12 @@ export class Vector3DScene {
         powerPreference: 'high-performance',
         alpha: false,
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSoftwareGl ? 1.25 : 2));
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.0;
 
-      const instance = new Vector3DScene(renderer, initialTheme, trafficArrows);
+      const instance = new Vector3DScene(renderer, initialTheme, trafficArrows, isSoftwareGl);
       canvas.addEventListener('webglcontextlost', instance.onContextLost);
       canvas.addEventListener('webglcontextrestored', instance.onContextRestored);
       return instance;
@@ -599,6 +610,10 @@ export class Vector3DScene {
 
   isContextLost(): boolean {
     return this.contextLost;
+  }
+
+  isSoftwareRenderer(): boolean {
+    return this.isSoftwareGl;
   }
 
   private initMaterials(theme: DriveTheme) {
@@ -830,8 +845,8 @@ export class Vector3DScene {
   }
 
   private buildEnvironmentMeshes() {
-    // 1. Ocean backdrop
-    const oceanGeom = new THREE.PlaneGeometry(24000, 22000);
+    // 1. Expansive Ocean backdrop (prevents horizon cut-off at overview zoom)
+    const oceanGeom = new THREE.PlaneGeometry(80000, 80000);
     oceanGeom.rotateX(-Math.PI / 2);
     const oceanMesh = new THREE.Mesh(oceanGeom, this.oceanMat);
     oceanMesh.position.set(-400, -1.8, -1200);
@@ -900,20 +915,95 @@ export class Vector3DScene {
     islMesh.renderOrder = 3;
     this.scene.add(islMesh);
 
-    // Silver Lake Dam wall + Mountain Observatory dome landmarks
-    const damBox = new THREE.BoxGeometry(420, 48, 28);
-    const damMesh = new THREE.Mesh(damBox, this.damMat);
-    damMesh.position.set(-1420, 82, 595);
-    damMesh.rotation.y = 0.18;
-    this.scene.add(damMesh);
+    // Silver Lake Dam composite landmark (retaining wall + spillway buttresses + crest roadway)
+    const damGroup = new THREE.Group();
+    damGroup.position.set(-1420, 82, 595);
+    damGroup.rotation.y = 0.18;
+    const damWall = new THREE.Mesh(new THREE.BoxGeometry(420, 48, 28), this.damMat);
+    const damCrest = new THREE.Mesh(new THREE.BoxGeometry(426, 4, 34), this.pierMat);
+    damCrest.position.y = 25;
+    damGroup.add(damWall, damCrest);
+    for (let bx = -165; bx <= 165; bx += 66) {
+      const buttress = new THREE.Mesh(new THREE.BoxGeometry(12, 46, 38), this.pierMat);
+      buttress.position.set(bx, -1, 4);
+      damGroup.add(buttress);
+    }
+    this.scene.add(damGroup);
 
+    // Mountain Observatory composite landmark (rotunda drum + stepped collar + shuttered dome)
     const obsBaseY = sampleTerrainY(-1742, -3520);
+    const obsGroup = new THREE.Group();
+    obsGroup.position.set(-1742, obsBaseY, -3520);
+    const obsBase = new THREE.Mesh(new THREE.CylinderGeometry(23, 25, 14, 16), this.pierMat);
+    obsBase.position.y = 6;
+    const obsCollar = new THREE.Mesh(new THREE.CylinderGeometry(24, 24, 3, 16), this.damMat);
+    obsCollar.position.y = 14;
     const obsDome = new THREE.Mesh(
-      new THREE.SphereGeometry(22, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.SphereGeometry(22, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
       this.damMat
     );
-    obsDome.position.set(-1742, obsBaseY + 8, -3520);
-    this.scene.add(obsDome);
+    obsDome.position.y = 14.5;
+    obsGroup.add(obsBase, obsCollar, obsDome);
+    this.scene.add(obsGroup);
+
+    // 5b. Iconic 3D Landmarks: Airfield Runway, Stadiums, Stock Car Track & Harbor Vessels
+    const airfieldY = Math.max(0.4, sampleTerrainY(-2820, -20)) + 0.6;
+    const airfieldMesh = new THREE.Mesh(new THREE.BoxGeometry(250, 0.8, 88), this.quarryOuterMat);
+    airfieldMesh.position.set(-2820, airfieldY, -20);
+    airfieldMesh.rotation.y = 0.18;
+    this.scene.add(airfieldMesh);
+
+    const ovalY = Math.max(0.4, sampleTerrainY(-1100, -1435)) + 0.5;
+    const ovalMesh = new THREE.Mesh(new THREE.RingGeometry(82, 136, 32), this.quarryInnerMat);
+    ovalMesh.rotation.x = -Math.PI / 2;
+    ovalMesh.rotation.z = -0.08;
+    ovalMesh.scale.set(1.0, 1.48, 1.0);
+    ovalMesh.position.set(-1100, ovalY, -1435);
+    this.scene.add(ovalMesh);
+
+    const stadiumDefs: Array<{ x: number; z: number; rx: number; rz: number; rot: number }> = [
+      { x: -2672, z: -1158, rx: 146, rz: 116, rot: 0.18 },
+      { x: 3033, z: 87, rx: 118, rz: 100, rot: 0 },
+    ];
+    for (const st of stadiumDefs) {
+      const sy = Math.max(0.4, sampleTerrainY(st.x, st.z)) + 0.6;
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.06, 9, 28), this.damMat);
+      bowl.scale.set(st.rx, 1, st.rz);
+      bowl.rotation.y = st.rot;
+      bowl.position.set(st.x, sy + 3.2, st.z);
+      const turf = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 1.4, 24), this.parkMat);
+      turf.scale.set(st.rx, 1, st.rz);
+      turf.rotation.y = st.rot;
+      turf.position.set(st.x, sy + 1.2, st.z);
+      this.scene.add(bowl, turf);
+    }
+
+    // Harbor Ships, Docks & Cylindrical Storage Tanks
+    for (const [hx, hz, len, wid, ang, hTall] of [
+      [-525, 1455, 175, 38, -1.24, 14],
+      [-145, 1265, 200, 48, -0.78, 16],
+      [45, 1500, 195, 32, -0.14, 7],
+      [-48, 1525, 295, 62, -1.36, 8],
+      [255, 1475, 280, 62, -0.88, 8],
+    ] as const) {
+      const vessel = new THREE.Mesh(new THREE.BoxGeometry(len, hTall, wid), this.pierMat);
+      vessel.position.set(hx, hTall * 0.42, hz);
+      vessel.rotation.y = ang;
+      this.scene.add(vessel);
+    }
+    const tankGeom = new THREE.CylinderGeometry(17, 17, 16, 16);
+    for (const [tx, tz] of [
+      [555, 1447],
+      [613, 1404],
+      [652, 1381],
+      [690, 1362],
+      [727, 1337],
+    ] as const) {
+      const ty = Math.max(0.2, sampleTerrainY(tx, tz));
+      const tank = new THREE.Mesh(tankGeom, this.damMat);
+      tank.position.set(tx, ty + 8, tz);
+      this.scene.add(tank);
+    }
 
     // 6. Railway Corridors draped cleanly over terrain/road height
     const railPos: number[] = [];
@@ -1526,10 +1616,10 @@ export class Vector3DScene {
       }
     };
 
-    addRibbon(traveled, 4.4, 0.36, this.routeTraveledCasingMat, 50, () => true);
-    addRibbon(traveled, 2.7, 0.42, this.routeTraveledFillMat, 51, () => true);
-    addRibbon(remaining, 5.2, 0.48, this.routeRemainingCasingMat, 52, () => true);
-    addRibbon(remaining, 3.2, 0.56, this.routeRemainingFillMat, 53, () => true);
+    addRibbon(traveled, 4.4, 0.4, this.routeTraveledCasingMat, 50, () => true);
+    addRibbon(traveled, 2.7, 0.46, this.routeTraveledFillMat, 51, () => true);
+    addRibbon(remaining, 5.2, 0.54, this.routeRemainingCasingMat, 52, () => true);
+    addRibbon(remaining, 3.2, 0.62, this.routeRemainingFillMat, 53, () => true);
 
     const ghostPos: number[] = [];
     for (let i = 0; i < remaining.length - 1; i++) {
@@ -1572,9 +1662,9 @@ export class Vector3DScene {
     const focalPx = Math.max(600, Math.min(1150, height * 1.06));
     const camDist = focalPx / Math.max(0.04, zoom);
 
-    // Dynamic linear horizon fog keeps close/mid roads razor sharp without washing out city overview
-    this.fog.near = Math.max(1200, camDist * 1.45);
-    this.fog.far = Math.max(4200, camDist * 3.35);
+    // Dynamic horizon fog keeps close/mid roads sharp while smoothing distant ocean horizon
+    this.fog.near = Math.max(1400, camDist * 1.55);
+    this.fog.far = Math.max(5200, camDist * 4.2);
 
     const cosR = Math.cos(rotationRad);
     const sinR = Math.sin(rotationRad);
@@ -1584,7 +1674,7 @@ export class Vector3DScene {
     this.camera.fov = (2 * Math.atan((height * 0.5) / focalPx) * 180) / Math.PI;
     this.camera.aspect = width / height;
     this.camera.near = Math.max(20, Math.min(120, camDist * 0.12));
-    this.camera.far = Math.max(18000, camDist + 14000);
+    this.camera.far = Math.max(22000, camDist + 18000);
     this.camera.updateProjectionMatrix();
 
     const cyScreen =
@@ -1607,6 +1697,7 @@ export class Vector3DScene {
     camInput: Vector3DCameraInput;
     showShortcuts: boolean;
     showTrafficLanes: boolean;
+    showBuildings: boolean;
     activeRoute: ComputedRoute | null;
     traveledDistanceM: number;
   }) {
@@ -1637,7 +1728,7 @@ export class Vector3DScene {
     if (this.streetCurb) this.streetCurb.visible = showStreets;
 
     this.railLine.visible = zoom >= 0.14;
-    this.buildingsGroup.visible = zoom >= 0.09;
+    this.buildingsGroup.visible = opts.showBuildings && zoom >= 0.09;
     this.arrowWideLines.visible = opts.showTrafficLanes && zoom >= 0.22;
     this.arrowStdLines.visible = opts.showTrafficLanes && zoom >= 0.28;
 

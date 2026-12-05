@@ -25,6 +25,20 @@ export type DriveTheme = 'light' | 'dark';
 export type SpeedUnit = 'mph' | 'kmh';
 export type GpsConnectionStatus = 'idle' | 'connecting' | 'connected' | 'disconnected';
 
+export interface RemotePlayerTelemetry {
+  slot: number;
+  x: number;
+  y: number;
+  z: number;
+  headingDeg: number;
+  speedMps: number;
+  vehicleId?: string;
+  name?: string;
+  paintColour?: number;
+  paintPalette?: number;
+  crashing?: boolean;
+}
+
 export interface TelemetryFrame {
   x: number;
   y: number;
@@ -33,6 +47,37 @@ export interface TelemetryFrame {
   speedMps: number;
   inGame: boolean;
   timestamp: number;
+  vehicleId?: string;
+  vehicleName?: string;
+  vehicleMfg?: string;
+  vehicleType?: number;
+  boostType?: number;
+  boostCurrent?: number;
+  boostMax?: number;
+  boostTime?: number;
+  boostFull?: boolean;
+  paintColour?: number;
+  paintPalette?: number;
+  livery?: number;
+  crashing?: boolean;
+  deformed?: boolean;
+  touchingWall?: boolean;
+  inAir?: boolean;
+  streetId?: number;
+  timeOfDay?: number;
+  eventActive?: boolean;
+  eventType?: number;
+  eventOnline?: boolean;
+  eventTimerSec?: number;
+  eventScore?: number;
+  eventTarget?: number;
+  eventProgress?: number;
+  raceActive?: boolean;
+  raceFinishName?: string;
+  raceFinishX?: number;
+  raceFinishY?: number;
+  raceFinishZ?: number;
+  players?: RemotePlayerTelemetry[];
 }
 
 export interface DistrictRegion {
@@ -58,10 +103,13 @@ export interface MapPOI {
 
 export interface MapLayerVisibility {
   pois: boolean;
+  poiCategories: Record<POICategory, boolean>;
   trafficLanes: boolean;
   shortcuts: boolean;
   streetLabels: boolean;
-  collectibles: boolean;
+  buildings: boolean;
+  smashGates: boolean;
+  billboards: boolean;
 }
 
 export interface RoadLookupResult {

@@ -88,6 +88,11 @@ export function useWakeLock(active: boolean) {
             lock.release().catch(() => {});
             return;
           }
+          lock.addEventListener?.('release', () => {
+            if (sentinelRef.current === lock) {
+              sentinelRef.current = null;
+            }
+          });
           sentinelRef.current = lock;
           return;
         } catch {

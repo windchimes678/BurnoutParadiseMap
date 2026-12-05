@@ -54,7 +54,8 @@ class TelemetryServer {
 
     const DWORD sampleIntervalMs = static_cast<DWORD>(std::max(16, 1000 / std::max(1, cfg.updateHz)));
     DWORD lastSampleTick = GetTickCount();
-    std::string latestJson = FormatTelemetryJson(1389.0f, 12.0f, -1220.0f, 0.0f, 0.0f, false);
+    TelemetrySample initialSample;
+    std::string latestJson = FormatTelemetryJson(initialSample);
 
     while (running.load(std::memory_order_relaxed)) {
       fd_set readSet;
@@ -112,8 +113,7 @@ class TelemetryServer {
       if (hasWsClient && static_cast<DWORD>(now - lastSampleTick) >= sampleIntervalMs) {
         lastSampleTick = now;
         const TelemetrySample sample = reader.Read();
-        latestJson = FormatTelemetryJson(
-            sample.x, sample.y, sample.z, sample.headingDeg, sample.speedMps, sample.inGame);
+        latestJson = FormatTelemetryJson(sample);
         const auto frame = BuildWebSocketTextFrame(latestJson);
 
         for (size_t i = 0; i < clients_.size();) {
@@ -209,7 +209,11 @@ class TelemetryServer {
   }
 
   static std::string BuildHttpResponse(
-      int code, const char* statusText, const std::string& contentType, const std::string& body) {
+      int code,
+      const char* statusText,
+      const std::string& contentType,
+      const std::string& body,
+      const char* cacheControl = "no-cache") {
     char header[512];
     std::snprintf(
         header,
@@ -218,12 +222,13 @@ class TelemetryServer {
         "Content-Type: %s\r\n"
         "Content-Length: %lu\r\n"
         "Access-Control-Allow-Origin: *\r\n"
-        "Cache-Control: no-cache\r\n"
+        "Cache-Control: %s\r\n"
         "Connection: close\r\n\r\n",
         code,
         statusText,
         contentType.c_str(),
-        static_cast<unsigned long>(body.size()));
+        static_cast<unsigned long>(body.size()),
+        cacheControl);
     return std::string(header) + body;
   }
 
@@ -234,6 +239,7 @@ class TelemetryServer {
       return false;
     }
 
+    const bool isImmutableAsset = (urlPath.rfind("/assets/", 0) == 0);
     std::string rel = (urlPath == "/") ? "/index.html" : urlPath;
     for (char& ch : rel) {
       if (ch == '/') ch = '\\';
@@ -255,7 +261,8 @@ class TelemetryServer {
     }
 
     const std::string mime = GetMimeType(fullPath);
-    QueueStringResponse(c, BuildHttpResponse(200, "OK", mime, body), true);
+    const char* cacheCtrl = isImmutableAsset ? "public, max-age=31536000, immutable" : "no-cache";
+    QueueStringResponse(c, BuildHttpResponse(200, "OK", mime, body, cacheCtrl), true);
     return true;
   }
 
@@ -323,8 +330,7 @@ class TelemetryServer {
       QueueStringResponse(c, handshake, false);
 
       const TelemetrySample sample = reader.Read();
-      latestJson = FormatTelemetryJson(
-          sample.x, sample.y, sample.z, sample.headingDeg, sample.speedMps, sample.inGame);
+      latestJson = FormatTelemetryJson(sample);
       const auto initFrame = BuildWebSocketTextFrame(latestJson);
       c.sendBuf.insert(c.sendBuf.end(), initFrame.begin(), initFrame.end());
       return FlushClientWrite(c);
@@ -332,8 +338,7 @@ class TelemetryServer {
 
     if (req.path == "/telemetry" || req.path == "/api/telemetry") {
       const TelemetrySample sample = reader.Read();
-      latestJson = FormatTelemetryJson(
-          sample.x, sample.y, sample.z, sample.headingDeg, sample.speedMps, sample.inGame);
+      latestJson = FormatTelemetryJson(sample);
       QueueStringResponse(
           c, BuildHttpResponse(200, "OK", "application/json; charset=utf-8", latestJson), true);
       return FlushClientWrite(c);
@@ -345,24 +350,26 @@ class TelemetryServer {
 
     if (req.path == "/") {
       const TelemetrySample sample = reader.Read();
-      latestJson = FormatTelemetryJson(
-          sample.x, sample.y, sample.z, sample.headingDeg, sample.speedMps, sample.inGame);
-      char html[1024];
-      std::snprintf(
-          html,
-          sizeof(html),
+      latestJson = FormatTelemetryJson(sample);
+      char portBuf[16];
+      std::snprintf(portBuf, sizeof(portBuf), "%u", static_cast<unsigned>(cfg.port));
+      std::string html =
           "<!doctype html><html><head><meta charset='utf-8'><title>Paradise GPS Telemetry</title>"
           "<style>body{font-family:sans-serif;background:#111318;color:#e8eaed;padding:24px;line-height:1.5}"
-          "code{background:#1f2430;padding:2px 6px;border-radius:4px}</style></head><body>"
+          "code{background:#1f2430;padding:2px 6px;border-radius:4px}pre{white-space:pre-wrap;word-break:break-word}</style></head><body>"
           "<h2>Paradise GPS Telemetry Mod Active</h2>"
-          "<p>WebSocket endpoint: <code>ws://&lt;PC-IP&gt;:%u/ws</code></p>"
+          "<p>WebSocket endpoint: <code>ws://&lt;PC-IP&gt;:";
+      html += portBuf;
+      html +=
+          "/ws</code></p>"
           "<p>HTTP JSON endpoint: <a href='/telemetry' style='color:#8ab4f8'><code>/telemetry</code></a></p>"
-          "<pre>%s</pre>"
+          "<pre>";
+      html += latestJson;
+      html +=
+          "</pre>"
           "<p style='color:#9aa0a6'>Tip: Copy the built web app <code>dist/</code> folder into "
           "<code>paradise_gps_web/</code> next to the game executable to open the map directly here over HTTP.</p>"
-          "</body></html>",
-          static_cast<unsigned>(cfg.port),
-          latestJson.c_str());
+          "</body></html>";
       QueueStringResponse(c, BuildHttpResponse(200, "OK", "text/html; charset=utf-8", html), true);
       return FlushClientWrite(c);
     }

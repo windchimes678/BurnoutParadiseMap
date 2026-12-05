@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CarFront,
+  Flag,
   Fuel,
   MapPin,
   Navigation,
@@ -32,10 +33,11 @@ export interface SearchableLocation {
   searchKey: string;
 }
 
-type SearchFilter = 'all' | POICategory;
+type SearchFilter = 'all' | 'race_finish' | POICategory;
 
 const FILTER_TABS: Array<{ id: SearchFilter; label: string }> = [
   { id: 'all', label: 'All' },
+  { id: 'race_finish', label: 'Races' },
   { id: 'repair_shop', label: 'Repair' },
   { id: 'gas_station', label: 'Gas' },
   { id: 'paint_shop', label: 'Paint' },
@@ -131,7 +133,9 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
     const pool =
       filter === 'all'
         ? catalog
-        : catalog.filter((item) => item.kind === 'poi' && item.poi?.type === filter);
+        : filter === 'race_finish'
+          ? catalog.filter((item) => item.kind === 'poi' && Boolean(item.poi?.isRaceFinish))
+          : catalog.filter((item) => item.kind === 'poi' && item.poi?.type === filter);
 
     if (!q) {
       const browseItems =
@@ -385,6 +389,8 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
                         >
                           {item.kind === 'district' ? (
                             <Navigation2 className="w-3.5 h-3.5" />
+                          ) : item.poi?.isRaceFinish ? (
+                            <Flag className="w-3.5 h-3.5" />
                           ) : (
                             <MapPin className="w-3.5 h-3.5" />
                           )}

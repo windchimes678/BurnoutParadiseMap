@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "telemetry.h"
+
 namespace pgps {
 
 inline std::string ToLowerAscii(std::string s) {
@@ -217,37 +219,141 @@ inline ParsedHttpRequest ParseHttpRequest(const std::string& rawHeaders) {
   return req;
 }
 
-inline void FormatFloatC(float val, int decimals, char* outBuf, size_t outSize) {
+inline std::string FormatFloatC(float val, int decimals) {
   if (!std::isfinite(val)) val = 0.0f;
   char fmt[16];
+  char outBuf[48];
   std::snprintf(fmt, sizeof(fmt), "%%.%df", decimals);
-  std::snprintf(outBuf, outSize, fmt, static_cast<double>(val));
+  std::snprintf(outBuf, sizeof(outBuf), fmt, static_cast<double>(val));
   for (size_t i = 0; outBuf[i] != '\0'; ++i) {
     if (outBuf[i] == ',') outBuf[i] = '.';
   }
+  return std::string(outBuf);
 }
 
-inline std::string FormatTelemetryJson(
-    float x, float y, float z, float headingDeg, float speedMps, bool inGame) {
-  char sx[32], sy[32], sz[32], sh[32], ss[32];
-  FormatFloatC(x, 2, sx, sizeof(sx));
-  FormatFloatC(y, 2, sy, sizeof(sy));
-  FormatFloatC(z, 2, sz, sizeof(sz));
-  FormatFloatC(headingDeg, 1, sh, sizeof(sh));
-  FormatFloatC(speedMps, 2, ss, sizeof(ss));
+inline std::string EscapeJsonString(const char* src) {
+  std::string out;
+  if (!src) return out;
+  for (size_t i = 0; src[i] != '\0'; ++i) {
+    const unsigned char c = static_cast<unsigned char>(src[i]);
+    if (c == '"' || c == '\\') {
+      out.push_back('\\');
+      out.push_back(static_cast<char>(c));
+    } else if (c >= 0x20U) {
+      out.push_back(static_cast<char>(c));
+    }
+  }
+  return out;
+}
 
-  char json[256];
-  std::snprintf(
-      json,
-      sizeof(json),
-      "{\"x\":%s,\"y\":%s,\"z\":%s,\"headingDeg\":%s,\"speedMps\":%s,\"inGame\":%s}",
-      sx,
-      sy,
-      sz,
-      sh,
-      ss,
-      inGame ? "true" : "false");
-  return std::string(json);
+inline void AppendJsonInt(std::string& out, const char* key, int32_t value) {
+  char buf[32];
+  std::snprintf(buf, sizeof(buf), "%d", static_cast<int>(value));
+  out += ",\"";
+  out += key;
+  out += "\":";
+  out += buf;
+}
+
+inline void AppendJsonFloat(std::string& out, const char* key, float value, int decimals) {
+  out += ",\"";
+  out += key;
+  out += "\":";
+  out += FormatFloatC(value, decimals);
+}
+
+inline void AppendJsonBool(std::string& out, const char* key, bool value) {
+  out += ",\"";
+  out += key;
+  out += "\":";
+  out += (value ? "true" : "false");
+}
+
+inline void AppendJsonStr(std::string& out, const char* key, const char* value) {
+  out += ",\"";
+  out += key;
+  out += "\":\"";
+  out += EscapeJsonString(value);
+  out += "\"";
+}
+
+inline std::string FormatTelemetryJson(const TelemetrySample& s) {
+  std::string out;
+  out.reserve(768);
+  out += "{\"x\":";
+  out += FormatFloatC(s.x, 2);
+  AppendJsonFloat(out, "y", s.y, 2);
+  AppendJsonFloat(out, "z", s.z, 2);
+  AppendJsonFloat(out, "headingDeg", s.headingDeg, 1);
+  AppendJsonFloat(out, "speedMps", s.speedMps, 2);
+  AppendJsonBool(out, "inGame", s.inGame);
+
+  if (s.inGame) {
+    if (s.vehicleIdHex[0] != '\0') AppendJsonStr(out, "vehicleId", s.vehicleIdHex);
+    if (s.vehicleName[0] != '\0') AppendJsonStr(out, "vehicleName", s.vehicleName);
+    if (s.vehicleMfg[0] != '\0') AppendJsonStr(out, "vehicleMfg", s.vehicleMfg);
+    AppendJsonInt(out, "vehicleType", s.vehicleType);
+    AppendJsonInt(out, "boostType", s.boostType);
+    AppendJsonFloat(out, "boostCurrent", s.boostCurrent, 3);
+    AppendJsonFloat(out, "boostMax", s.boostMax, 3);
+    AppendJsonFloat(out, "boostTime", s.boostTime, 2);
+    AppendJsonBool(out, "boostFull", s.boostFull);
+    AppendJsonInt(out, "paintColour", s.paintColour);
+    AppendJsonInt(out, "paintPalette", s.paintPalette);
+    AppendJsonInt(out, "livery", s.livery);
+    AppendJsonBool(out, "crashing", s.crashing);
+    AppendJsonBool(out, "deformed", s.deformed);
+    AppendJsonBool(out, "touchingWall", s.touchingWall);
+    AppendJsonBool(out, "inAir", s.inAir);
+
+    if (s.streetId >= 0) AppendJsonInt(out, "streetId", s.streetId);
+    if (s.timeOfDay >= 0.0f) AppendJsonFloat(out, "timeOfDay", s.timeOfDay, 2);
+  }
+
+  AppendJsonBool(out, "eventActive", s.eventActive);
+  if (s.eventActive) {
+    AppendJsonInt(out, "eventType", s.eventType);
+    AppendJsonBool(out, "eventOnline", s.eventOnline);
+    AppendJsonFloat(out, "eventTimerSec", s.eventTimerSec, 2);
+    AppendJsonFloat(out, "eventScore", s.eventScore, 1);
+    AppendJsonFloat(out, "eventTarget", s.eventTarget, 1);
+    AppendJsonFloat(out, "eventProgress", s.eventProgress, 3);
+  }
+
+  AppendJsonBool(out, "raceActive", s.raceActive);
+  if (s.raceActive) {
+    if (s.raceFinishName[0] != '\0') AppendJsonStr(out, "raceFinishName", s.raceFinishName);
+    AppendJsonFloat(out, "raceFinishX", s.raceFinishX, 2);
+    AppendJsonFloat(out, "raceFinishY", s.raceFinishY, 2);
+    AppendJsonFloat(out, "raceFinishZ", s.raceFinishZ, 2);
+  }
+
+  out += ",\"players\":[";
+  bool firstPlayer = true;
+  for (int32_t i = 0; i < s.playerCount && i < 8; ++i) {
+    const RemotePlayerSample& rp = s.players[i];
+    if (!rp.active) continue;
+    if (!firstPlayer) out.push_back(',');
+    firstPlayer = false;
+    char slotBuf[16];
+    std::snprintf(slotBuf, sizeof(slotBuf), "%d", static_cast<int>(rp.slot));
+    out += "{\"slot\":";
+    out += slotBuf;
+    AppendJsonFloat(out, "x", rp.x, 2);
+    AppendJsonFloat(out, "y", rp.y, 2);
+    AppendJsonFloat(out, "z", rp.z, 2);
+    AppendJsonFloat(out, "headingDeg", rp.headingDeg, 1);
+    AppendJsonFloat(out, "speedMps", rp.speedMps, 2);
+    if (rp.vehicleIdHex[0] != '\0') AppendJsonStr(out, "vehicleId", rp.vehicleIdHex);
+    if (rp.name[0] != '\0') AppendJsonStr(out, "name", rp.name);
+    AppendJsonInt(out, "paintColour", rp.paintColour);
+    AppendJsonInt(out, "paintPalette", rp.paintPalette);
+    AppendJsonBool(out, "crashing", rp.crashing);
+    out.push_back('}');
+  }
+  out.push_back(']');
+  out.push_back('}');
+  return out;
 }
 
 inline std::string GetMimeType(const std::string& path) {

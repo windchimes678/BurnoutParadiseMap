@@ -11,14 +11,28 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { DriveTheme, MapLayerVisibility, SpeedUnit } from '../types/navigation';
+import { DriveTheme, MapLayerVisibility, POICategory, SpeedUnit } from '../types/navigation';
+import { POI_CATEGORY_META } from '../data/paradisePOIs';
 
-const LAYER_LABELS: Array<{ key: keyof MapLayerVisibility; label: string }> = [
-  { key: 'pois', label: 'Landmarks & Services (75)' },
+export type BooleanLayerKey = Exclude<keyof MapLayerVisibility, 'poiCategories'>;
+
+const LAYER_LABELS: Array<{ key: BooleanLayerKey; label: string }> = [
+  { key: 'pois', label: 'Landmarks & Services' },
+  { key: 'smashGates', label: 'Smash Gates (400)' },
+  { key: 'billboards', label: 'Burnout Billboards (120)' },
   { key: 'trafficLanes', label: 'Traffic Lanes (B5TRAFFIC)' },
   { key: 'shortcuts', label: 'Alleys & Shortcuts' },
   { key: 'streetLabels', label: 'Street Names' },
-  { key: 'collectibles', label: 'Smashes (400) & Billboards (120)' },
+  { key: 'buildings', label: '3D City Buildings' },
+];
+
+const POI_CATEGORY_FILTERS: Array<{ key: POICategory; shortLabel: string }> = [
+  { key: 'landmark', shortLabel: 'Landmarks' },
+  { key: 'repair_shop', shortLabel: 'Repair' },
+  { key: 'gas_station', shortLabel: 'Gas' },
+  { key: 'paint_shop', shortLabel: 'Paint' },
+  { key: 'junkyard', shortLabel: 'Junkyard' },
+  { key: 'car_park', shortLabel: 'Car Parks' },
 ];
 
 const TOOL_BTN_CLS =
@@ -29,7 +43,9 @@ interface MapUtilityControlsProps {
   unit: SpeedUnit;
   layers: MapLayerVisibility;
   onToggleTheme: () => void;
-  onToggleLayer: (key: keyof MapLayerVisibility) => void;
+  onToggleLayer: (key: BooleanLayerKey) => void;
+  onTogglePoiCategory: (cat: POICategory) => void;
+  onResetPoiCategories?: () => void;
   onToggleUnit: () => void;
 }
 
@@ -39,6 +55,8 @@ export const MapUtilityControls: React.FC<MapUtilityControlsProps> = ({
   layers,
   onToggleTheme,
   onToggleLayer,
+  onTogglePoiCategory,
+  onResetPoiCategories,
   onToggleUnit,
 }) => {
   const [layersOpen, setLayersOpen] = useState(false);
@@ -66,26 +84,87 @@ export const MapUtilityControls: React.FC<MapUtilityControlsProps> = ({
     };
   }, [layersOpen]);
 
+  const hiddenPoiCatCount = POI_CATEGORY_FILTERS.filter(
+    ({ key }) => !layers.poiCategories[key]
+  ).length;
+  const hasCustomFilter =
+    hiddenPoiCatCount > 0 ||
+    layers.smashGates ||
+    layers.billboards ||
+    !layers.pois ||
+    !layers.buildings;
+
   const layerOptionsContent = (isMobileSheet: boolean) => (
     <>
       <div className={isMobileSheet ? 'py-1 divide-y divide-[var(--md-outline)]/60' : 'py-1.5 space-y-0.5'}>
         {LAYER_LABELS.map(({ key, label }) => (
-          <label
-            key={key}
-            className={`${
-              isMobileSheet ? 'min-h-[48px] px-2' : 'min-h-[40px] px-1.5 rounded-md'
-            } flex items-center justify-between gap-3 py-1.5 hover:bg-[var(--md-surface-variant)] cursor-pointer`}
-          >
-            <span className={isMobileSheet ? 'text-sm font-medium' : 'text-xs truncate'}>
-              {label}
-            </span>
-            <input
-              type="checkbox"
-              checked={layers[key]}
-              onChange={() => onToggleLayer(key)}
-              className="h-4.5 w-4.5 accent-[var(--md-primary)] rounded cursor-pointer shrink-0"
-            />
-          </label>
+          <React.Fragment key={key}>
+            <label
+              className={`${
+                isMobileSheet ? 'min-h-[46px] px-2' : 'min-h-[36px] px-1.5 rounded-md'
+              } flex items-center justify-between gap-3 py-1 hover:bg-[var(--md-surface-variant)] cursor-pointer`}
+            >
+              <span className={isMobileSheet ? 'text-sm font-medium' : 'text-xs truncate'}>
+                {label}
+              </span>
+              <input
+                type="checkbox"
+                checked={layers[key]}
+                onChange={() => onToggleLayer(key)}
+                className="h-4.5 w-4.5 accent-[var(--md-primary)] rounded cursor-pointer shrink-0"
+              />
+            </label>
+
+            {key === 'pois' && layers.pois && (
+              <div className={isMobileSheet ? 'px-2 py-2' : 'px-1.5 pt-1 pb-2'}>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-[var(--md-on-surface-variant)]">
+                    Categories
+                  </span>
+                  {hiddenPoiCatCount > 0 && onResetPoiCategories && (
+                    <button
+                      type="button"
+                      onClick={onResetPoiCategories}
+                      className="text-[11px] font-semibold text-[var(--md-primary)] hover:underline cursor-pointer"
+                    >
+                      Show all
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {POI_CATEGORY_FILTERS.map(({ key: catKey, shortLabel }) => {
+                    const active = layers.poiCategories[catKey];
+                    const dotColor =
+                      theme === 'dark'
+                        ? POI_CATEGORY_META[catKey].colorDark
+                        : POI_CATEGORY_META[catKey].colorLight;
+                    return (
+                      <button
+                        key={catKey}
+                        type="button"
+                        onClick={() => onTogglePoiCategory(catKey)}
+                        aria-pressed={active}
+                        className={`${
+                          isMobileSheet ? 'min-h-[40px] px-2 text-xs' : 'min-h-[32px] px-1.5 text-[11px]'
+                        } rounded-lg border flex items-center gap-1.5 font-medium transition-colors cursor-pointer truncate ${
+                          active
+                            ? 'bg-[var(--md-surface-variant)] border-[var(--md-outline)] text-[var(--md-on-surface)]'
+                            : 'bg-transparent border-[var(--md-outline)]/40 text-[var(--md-on-surface-variant)] opacity-55 hover:opacity-85'
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-[2px] shrink-0"
+                          style={{ backgroundColor: dotColor }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </React.Fragment>
         ))}
       </div>
 
@@ -141,17 +220,23 @@ export const MapUtilityControls: React.FC<MapUtilityControlsProps> = ({
             aria-label="Toggle map layers and units"
             aria-expanded={layersOpen}
             title="Map layers & units"
-            className={`${TOOL_BTN_CLS} ${
+            className={`${TOOL_BTN_CLS} relative ${
               layersOpen ? '!text-[var(--md-on-primary-container)] bg-[var(--md-primary-container)]' : ''
             }`}
           >
             <Layers className="w-5 h-5" />
+            {hasCustomFilter && !layersOpen && (
+              <span
+                className="absolute top-2 right-2 w-2 h-2 rounded-[2px] bg-[var(--md-primary)]"
+                aria-hidden="true"
+              />
+            )}
           </button>
         </div>
 
         {/* Desktop Popover */}
         {layersOpen && (
-          <div className="hidden sm:block absolute right-14 top-0 w-72 rounded-2xl bg-[var(--md-surface)]/98 border border-[var(--md-outline)] shadow-xl p-3.5 text-[var(--md-on-surface)]">
+          <div className="hidden sm:block absolute right-14 top-0 w-76 max-h-[82vh] overflow-y-auto overscroll-contain rounded-2xl bg-[var(--md-surface)]/98 border border-[var(--md-outline)] shadow-xl p-3.5 text-[var(--md-on-surface)]">
             <div className="flex items-center justify-between pb-2 border-b border-[var(--md-outline)]">
               <span className="text-xs font-semibold text-[var(--md-on-surface)]">
                 Map Layers & Units

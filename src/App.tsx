@@ -24,15 +24,19 @@ import {
   RotateCcw,
   Split,
   Unplug,
+  Users,
   Volume2,
   VolumeX,
   X,
   Zap,
 } from 'lucide-react';
 import { LocationSearch, SearchableLocation } from './components/LocationSearch';
-import { MapCameraControls, MapUtilityControls } from './components/MapControls';
+import { BooleanLayerKey, MapCameraControls, MapUtilityControls } from './components/MapControls';
 import { VectorMapCanvas } from './components/VectorMapCanvas';
-import { POI_CATEGORY_META } from './data/paradisePOIs';
+import { VehicleBadge } from './components/VehicleBadge';
+import { PARADISE_POIS, POI_CATEGORY_META } from './data/paradisePOIs';
+import { lookupStreetById } from './data/streetRules';
+import { lookupVehicleById, resolvePaintInfo } from './data/vehicleCatalog';
 import { useGpsTelemetry } from './hooks/useGpsTelemetry';
 import { useWakeLock } from './hooks/useWakeLock';
 import {
@@ -40,6 +44,8 @@ import {
   DriveTheme,
   MapLayerVisibility,
   MapPOI,
+  POICategory,
+  RemotePlayerTelemetry,
   RoadLookupResult,
   RouteDestination,
   RouteManeuverType,
@@ -53,6 +59,8 @@ import {
   formatRouteDistance,
 } from './utils/routePlanner';
 
+const RACE_FINISH_POIS = PARADISE_POIS.filter((p) => p.isRaceFinish);
+
 const STORAGE_KEYS = {
   theme: 'pgps_theme',
   unit: 'pgps_unit',
@@ -61,6 +69,25 @@ const STORAGE_KEYS = {
   allowShortcuts: 'pgps_allow_shortcuts',
   voiceEnabled: 'pgps_voice_enabled',
   view25D: 'pgps_view25d',
+  layers: 'pgps_layers',
+};
+
+const DEFAULT_LAYERS: MapLayerVisibility = {
+  pois: true,
+  poiCategories: {
+    landmark: true,
+    repair_shop: true,
+    gas_station: true,
+    paint_shop: true,
+    junkyard: true,
+    car_park: true,
+  },
+  trafficLanes: true,
+  shortcuts: true,
+  streetLabels: true,
+  buildings: true,
+  smashGates: false,
+  billboards: false,
 };
 
 interface InspectedPoint {
@@ -69,6 +96,52 @@ interface InspectedPoint {
   lookup: RoadLookupResult;
   poi?: MapPOI;
   collectibleLabel?: string;
+  player?: RemotePlayerTelemetry;
+}
+
+function formatEventMode(eventType?: number, eventOnline?: boolean): string {
+  switch (eventType) {
+    case 0:
+      return eventOnline ? 'Online Race' : 'Race';
+    case 2:
+    case 16:
+      return 'Showtime';
+    case 3:
+      return 'Road Rage';
+    case 5:
+      return 'Burning Route';
+    case 7:
+    case 12:
+    case 14:
+    case 17:
+      return 'Stunt Run';
+    case 8:
+      return 'Marked Man';
+    case 10:
+      return 'Freeburn Race';
+    default:
+      return eventOnline ? 'Online Event' : 'Active Event';
+  }
+}
+
+function formatTimeOfDay(hours?: number): string | null {
+  if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0) return null;
+  const wrapped = ((hours % 24) + 24) % 24;
+  let hh = Math.floor(wrapped);
+  let mm = Math.round((wrapped - hh) * 60);
+  if (mm >= 60) {
+    mm = 0;
+    hh = (hh + 1) % 24;
+  }
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+function formatEventTimer(sec?: number): string | null {
+  if (typeof sec !== 'number' || !Number.isFinite(sec) || sec <= 0) return null;
+  const total = Math.ceil(sec);
+  const mins = Math.floor(total / 60);
+  const rem = total % 60;
+  return `${mins}:${String(rem).padStart(2, '0')}`;
 }
 
 export default function App() {
@@ -92,12 +165,43 @@ export default function App() {
   const [wsEnabled, setWsEnabled] = useState(false);
   const [wsPanelOpen, setWsPanelOpen] = useState(false);
 
-  const [layers, setLayers] = useState<MapLayerVisibility>({
-    pois: true,
-    trafficLanes: true,
-    shortcuts: true,
-    streetLabels: true,
-    collectibles: false,
+  const [layers, setLayers] = useState<MapLayerVisibility>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.layers);
+      if (!raw) return DEFAULT_LAYERS;
+      const parsed = JSON.parse(raw) as Partial<MapLayerVisibility>;
+      return {
+        pois: typeof parsed.pois === 'boolean' ? parsed.pois : DEFAULT_LAYERS.pois,
+        poiCategories: {
+          ...DEFAULT_LAYERS.poiCategories,
+          ...(parsed.poiCategories && typeof parsed.poiCategories === 'object'
+            ? parsed.poiCategories
+            : {}),
+        },
+        trafficLanes:
+          typeof parsed.trafficLanes === 'boolean'
+            ? parsed.trafficLanes
+            : DEFAULT_LAYERS.trafficLanes,
+        shortcuts:
+          typeof parsed.shortcuts === 'boolean' ? parsed.shortcuts : DEFAULT_LAYERS.shortcuts,
+        streetLabels:
+          typeof parsed.streetLabels === 'boolean'
+            ? parsed.streetLabels
+            : DEFAULT_LAYERS.streetLabels,
+        buildings:
+          typeof parsed.buildings === 'boolean' ? parsed.buildings : DEFAULT_LAYERS.buildings,
+        smashGates:
+          typeof parsed.smashGates === 'boolean'
+            ? parsed.smashGates
+            : DEFAULT_LAYERS.smashGates,
+        billboards:
+          typeof parsed.billboards === 'boolean'
+            ? parsed.billboards
+            : DEFAULT_LAYERS.billboards,
+      };
+    } catch {
+      return DEFAULT_LAYERS;
+    }
   });
 
   const [followCar, setFollowCar] = useState(true);
@@ -109,6 +213,7 @@ export default function App() {
   const [overviewSignal, setOverviewSignal] = useState(0);
   const [focusSignal, setFocusSignal] = useState({ x: 0, z: 0, zoom: 0.45, seq: 0 });
   const [driveZoomSignal, setDriveZoomSignal] = useState({ minZoom: 0.56, seq: 0 });
+  const [nudgeSignal, setNudgeSignal] = useState({ dx: 0, dy: 0, dRot: 0, seq: 0 });
   const [fitBoundsSignal, setFitBoundsSignal] = useState({
     minX: 0,
     maxX: 0,
@@ -117,6 +222,13 @@ export default function App() {
     seq: 0,
   });
   const [inspected, setInspected] = useState<InspectedPoint | null>(null);
+  const [stepPreviewPin, setStepPreviewPin] = useState<{
+    x: number;
+    y?: number;
+    z: number;
+    label: string;
+  } | null>(null);
+  const [playersPanelOpen, setPlayersPanelOpen] = useState(false);
   const [destination, setDestination] = useState<RouteDestination | null>(null);
   const [activeRoute, setActiveRoute] = useState<ComputedRoute | null>(null);
   const [stepsOpen, setStepsOpen] = useState(false);
@@ -130,8 +242,15 @@ export default function App() {
   });
   const [reroutingNotice, setReroutingNotice] = useState(false);
   const lastRerouteAtRef = useRef(0);
+  const lastReroutePosRef = useRef<{ x: number; z: number; spokenAt: number }>({
+    x: 0,
+    z: 0,
+    spokenAt: 0,
+  });
   const rerouteTimerRef = useRef<number | null>(null);
   const lastSpokenKeyRef = useRef<string>('');
+  const handledRaceKeyRef = useRef<string | null>(null);
+  const dismissedRaceKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -159,6 +278,14 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.view25D, String(view25D));
   }, [view25D]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.layers, JSON.stringify(layers));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [layers]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.voiceEnabled, String(voiceEnabled));
@@ -211,36 +338,79 @@ export default function App() {
     };
   }, [pushFrame]);
 
-  // Desktop keyboard shortcuts (+ / - zoom, C center, H heading-up, Esc dismiss)
+  // Desktop keyboard shortcuts (+ / - zoom, WASD/Arrows pan, Q/E rotate, C center, H heading-up, V 2D/3D, Esc dismiss)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      ) {
+        return;
+      }
 
       if (e.key === '+' || e.key === '=') {
         setZoomSignal((s) => ({ delta: 1, seq: s.seq + 1 }));
       } else if (e.key === '-' || e.key === '_') {
         setZoomSignal((s) => ({ delta: -1, seq: s.seq + 1 }));
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        setFollowCar(false);
+        setHeadingUp(false);
+        setNudgeSignal((s) => ({ dx: 0, dy: -1, dRot: 0, seq: s.seq + 1 }));
+      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        setFollowCar(false);
+        setHeadingUp(false);
+        setNudgeSignal((s) => ({ dx: 0, dy: 1, dRot: 0, seq: s.seq + 1 }));
+      } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+        e.preventDefault();
+        setFollowCar(false);
+        setHeadingUp(false);
+        setNudgeSignal((s) => ({ dx: -1, dy: 0, dRot: 0, seq: s.seq + 1 }));
+      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        e.preventDefault();
+        setFollowCar(false);
+        setHeadingUp(false);
+        setNudgeSignal((s) => ({ dx: 1, dy: 0, dRot: 0, seq: s.seq + 1 }));
+      } else if (e.key === 'q' || e.key === 'Q') {
+        setFollowCar(false);
+        setHeadingUp(false);
+        setNudgeSignal((s) => ({ dx: 0, dy: 0, dRot: -0.14, seq: s.seq + 1 }));
+      } else if (e.key === 'e' || e.key === 'E') {
+        setFollowCar(false);
+        setHeadingUp(false);
+        setNudgeSignal((s) => ({ dx: 0, dy: 0, dRot: 0.14, seq: s.seq + 1 }));
       } else if (e.key === 'c' || e.key === 'C') {
+        setStepPreviewPin(null);
         setFollowCar(true);
       } else if (e.key === 'h' || e.key === 'H') {
+        setStepPreviewPin(null);
         setFollowCar(true);
         setHeadingUp((h) => !h);
       } else if (e.key === 'v' || e.key === 'V') {
         setView25D((v) => !v);
       } else if (e.key === 'Escape') {
         setInspected(null);
+        setStepPreviewPin(null);
         setStepsOpen(false);
         setWsPanelOpen(false);
+        setPlayersPanelOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const roadQx = Math.round(frame.x / 6);
+  const roadQy = Math.round(frame.y / 3);
+  const roadQz = Math.round(frame.z / 6);
   const liveRoad = useMemo(
     () => lookupRoadAt(frame.x, frame.z, frame.y),
-    [Math.round(frame.x / 6), Math.round(frame.y / 3), Math.round(frame.z / 6)]
+    // Quantized to 6m horizontal / 3m vertical buckets to avoid thrashing on tiny telemetry jitter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [roadQx, roadQy, roadQz]
   );
 
   const fitRouteBounds = useCallback((route: ComputedRoute) => {
@@ -256,6 +426,7 @@ export default function App() {
       if (p.z > maxZ) maxZ = p.z;
     }
     if (Number.isFinite(minX)) {
+      setStepPreviewPin(null);
       setFollowCar(false);
       setHeadingUp(false);
       setFitBoundsSignal((s) => ({ minX, maxX, minZ, maxZ, seq: s.seq + 1 }));
@@ -263,6 +434,7 @@ export default function App() {
   }, []);
 
   const enterDriveView = useCallback(() => {
+    setStepPreviewPin(null);
     setFollowCar(true);
     setHeadingUp(true);
     setDriveZoomSignal((s) => ({ minZoom: 0.56, seq: s.seq + 1 }));
@@ -294,6 +466,7 @@ export default function App() {
       setActiveRoute(computed);
       setStepsOpen(false);
       lastRerouteAtRef.current = Date.now();
+      lastReroutePosRef.current = { x: frame.x, z: frame.z, spokenAt: lastReroutePosRef.current.spokenAt };
       lastSpokenKeyRef.current = '';
       setInspected(null);
       if (computed && previewRoute) {
@@ -304,8 +477,12 @@ export default function App() {
   );
 
   const clearNavigation = useCallback(() => {
+    if (frame.raceActive && handledRaceKeyRef.current) {
+      dismissedRaceKeyRef.current = handledRaceKeyRef.current;
+    }
     setDestination(null);
     setActiveRoute(null);
+    setStepPreviewPin(null);
     setStepsOpen(false);
     setReroutingNotice(false);
     lastSpokenKeyRef.current = '';
@@ -316,7 +493,7 @@ export default function App() {
         // Ignore speech cancellation error
       }
     }
-  }, []);
+  }, [frame.raceActive]);
 
   const toggleAllowShortcuts = useCallback(() => {
     const nextVal = !allowShortcuts;
@@ -345,8 +522,15 @@ export default function App() {
     if (routeProgress.distanceToRouteM <= 65) return;
 
     const now = Date.now();
-    if (now - lastRerouteAtRef.current < 600) return;
+    const prevPos = lastReroutePosRef.current;
+    const movedSinceLastReroute = Math.hypot(frame.x - prevPos.x, frame.z - prevPos.z);
+    if (now - lastRerouteAtRef.current < 1500) return;
+    if (lastRerouteAtRef.current > 0 && movedSinceLastReroute < 18 && now - lastRerouteAtRef.current < 6000) {
+      return;
+    }
     lastRerouteAtRef.current = now;
+    lastReroutePosRef.current.x = frame.x;
+    lastReroutePosRef.current.z = frame.z;
 
     const updated = findFastestRoute(frame.x, frame.z, frame.y, destination, {
       allowShortcuts,
@@ -359,7 +543,10 @@ export default function App() {
       setReroutingNotice(true);
       if (rerouteTimerRef.current) window.clearTimeout(rerouteTimerRef.current);
       rerouteTimerRef.current = window.setTimeout(() => setReroutingNotice(false), 1600);
-      speakPrompt(routeProgress.isOffRouteVertically ? 'Wrong level, rerouting' : 'Rerouting');
+      if (now - prevPos.spokenAt >= 5000) {
+        lastReroutePosRef.current.spokenAt = now;
+        speakPrompt(routeProgress.isOffRouteVertically ? 'Wrong level, rerouting' : 'Rerouting');
+      }
     }
   }, [
     activeRoute,
@@ -405,17 +592,118 @@ export default function App() {
     }
   }, [destination, routeProgress, speakPrompt, unit, voiceEnabled]);
 
+  // Auto-route & launch Drive View when live telemetry reports an active race finish
+  useEffect(() => {
+    if (!frame.raceActive) {
+      handledRaceKeyRef.current = null;
+      dismissedRaceKeyRef.current = null;
+      return;
+    }
+
+    const hasCoords =
+      typeof frame.raceFinishX === 'number' &&
+      Number.isFinite(frame.raceFinishX) &&
+      typeof frame.raceFinishZ === 'number' &&
+      Number.isFinite(frame.raceFinishZ);
+    const rawName = frame.raceFinishName?.trim() || '';
+
+    let matchedPoi: MapPOI | undefined;
+    if (hasCoords) {
+      let bestDist = 140;
+      for (const poi of RACE_FINISH_POIS) {
+        const d = Math.hypot(poi.x - frame.raceFinishX!, poi.z - frame.raceFinishZ!);
+        if (d < bestDist) {
+          bestDist = d;
+          matchedPoi = poi;
+        }
+      }
+    }
+    if (!matchedPoi && rawName) {
+      const low = rawName.toLowerCase();
+      matchedPoi = RACE_FINISH_POIS.find(
+        (p) => p.name.toLowerCase() === low || low.includes(p.name.toLowerCase())
+      );
+    }
+
+    if (!matchedPoi && !hasCoords) return;
+
+    const finishX = matchedPoi ? matchedPoi.x : frame.raceFinishX!;
+    const finishZ = matchedPoi ? matchedPoi.z : frame.raceFinishZ!;
+    const finishLookup = lookupRoadAt(
+      finishX,
+      finishZ,
+      matchedPoi?.y ?? frame.raceFinishY
+    );
+    const finishY = matchedPoi?.y ?? frame.raceFinishY ?? finishLookup.elevationY;
+    const finishName = matchedPoi?.name || rawName || finishLookup.streetName;
+    const eventLabel = frame.eventActive
+      ? formatEventMode(frame.eventType, frame.eventOnline)
+      : 'Race';
+    const raceKey = matchedPoi
+      ? matchedPoi.id
+      : `${Math.round(finishX)}_${Math.round(finishZ)}_${finishName.toLowerCase()}`;
+
+    if (handledRaceKeyRef.current === raceKey || dismissedRaceKeyRef.current === raceKey) {
+      return;
+    }
+
+    handledRaceKeyRef.current = raceKey;
+    startNavigation(
+      {
+        x: finishX,
+        y: finishY,
+        z: finishZ,
+        name: finishName,
+        subtitle: `${eventLabel} Finish · ${finishLookup.districtName}`,
+        poi: matchedPoi,
+      },
+      false
+    );
+    enterDriveView();
+    speakPrompt(`${eventLabel} started, routing to ${finishName}`);
+  }, [
+    enterDriveView,
+    frame.eventActive,
+    frame.eventOnline,
+    frame.eventType,
+    frame.raceActive,
+    frame.raceFinishName,
+    frame.raceFinishX,
+    frame.raceFinishY,
+    frame.raceFinishZ,
+    speakPrompt,
+    startNavigation,
+  ]);
+
   useEffect(() => {
     return () => {
       if (rerouteTimerRef.current) window.clearTimeout(rerouteTimerRef.current);
     };
   }, []);
 
-  const handleToggleLayer = useCallback((key: keyof MapLayerVisibility) => {
+  const handleToggleLayer = useCallback((key: BooleanLayerKey) => {
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   }, []);
 
+  const handleTogglePoiCategory = useCallback((cat: POICategory) => {
+    setLayers((prev) => ({
+      ...prev,
+      poiCategories: {
+        ...prev.poiCategories,
+        [cat]: !prev.poiCategories[cat],
+      },
+    }));
+  }, []);
+
+  const handleResetPoiCategories = useCallback(() => {
+    setLayers((prev) => ({
+      ...prev,
+      poiCategories: { ...DEFAULT_LAYERS.poiCategories },
+    }));
+  }, []);
+
   const handleSelectSearchLocation = useCallback((loc: SearchableLocation) => {
+    setStepPreviewPin(null);
     setFollowCar(false);
     setHeadingUp(false);
     setFocusSignal((s) => ({ x: loc.x, z: loc.z, zoom: loc.zoom, seq: s.seq + 1 }));
@@ -448,9 +736,49 @@ export default function App() {
     [startNavigation]
   );
 
+  const handleSelectPlayer = useCallback((player: RemotePlayerTelemetry, focusMap = false) => {
+    const lookup = lookupRoadAt(player.x, player.z, player.y);
+    setInspected({
+      x: player.x,
+      z: player.z,
+      lookup,
+      player,
+    });
+    setPlayersPanelOpen(false);
+    if (focusMap) {
+      setFollowCar(false);
+      setHeadingUp(false);
+      setFocusSignal((s) => ({ x: player.x, z: player.z, zoom: 0.45, seq: s.seq + 1 }));
+    }
+  }, []);
+
   const displaySpeed =
     unit === 'mph' ? Math.round(frame.speedMps * 2.23694) : Math.round(frame.speedMps * 3.6);
   const cardinal = formatCardinalHeading(frame.headingDeg);
+
+  const vehicleMeta = useMemo(() => lookupVehicleById(frame.vehicleId), [frame.vehicleId]);
+  const paintInfo = useMemo(
+    () =>
+      resolvePaintInfo(
+        frame.paintColour ?? vehicleMeta?.defCol,
+        frame.paintPalette ?? vehicleMeta?.defPal
+      ),
+    [frame.paintColour, frame.paintPalette, vehicleMeta]
+  );
+  const officialStreet = useMemo(() => lookupStreetById(frame.streetId), [frame.streetId]);
+  const formattedTimeOfDay = useMemo(
+    () => (frame.inGame ? formatTimeOfDay(frame.timeOfDay) : null),
+    [frame.inGame, frame.timeOfDay]
+  );
+  const activeEventLabel = useMemo(
+    () => (frame.eventActive ? formatEventMode(frame.eventType, frame.eventOnline) : null),
+    [frame.eventActive, frame.eventOnline, frame.eventType]
+  );
+  const formattedEventTimer = useMemo(
+    () => formatEventTimer(frame.eventTimerSec),
+    [frame.eventTimerSec]
+  );
+  const remotePlayers = frame.players ?? [];
 
   const statusText =
     status === 'connected'
@@ -464,7 +792,9 @@ export default function App() {
           : 'GPS Standby';
 
   const hudPrimaryTitle =
-    status === 'connected' && !frame.inGame ? 'In Menu · Standby' : liveRoad.streetName;
+    status === 'connected' && !frame.inGame
+      ? 'In Menu · Standby'
+      : officialStreet?.name ?? liveRoad.streetName;
 
   const isDriveViewActive = followCar && headingUp;
   const nextTurnStep =
@@ -479,11 +809,34 @@ export default function App() {
         }
       : null;
 
-  const inspectedTitle =
-    inspected?.collectibleLabel ?? inspected?.poi?.name ?? inspected?.lookup.streetName ?? '';
-  const inspectedY = inspected ? (inspected.poi?.y ?? inspected.lookup.elevationY) : 0;
+  const liveInspectedPlayer = useMemo(() => {
+    if (!inspected?.player) return undefined;
+    return remotePlayers.find((p) => p.slot === inspected.player!.slot) ?? inspected.player;
+  }, [inspected, remotePlayers]);
+
+  const inspectedX = liveInspectedPlayer?.x ?? inspected?.x ?? 0;
+  const inspectedZ = liveInspectedPlayer?.z ?? inspected?.z ?? 0;
+  const inspectedY =
+    liveInspectedPlayer?.y ?? inspected?.poi?.y ?? inspected?.lookup.elevationY ?? 0;
+  const inspectedPlayerVeh = useMemo(
+    () => lookupVehicleById(liveInspectedPlayer?.vehicleId),
+    [liveInspectedPlayer?.vehicleId]
+  );
+  const inspectedPlayerPaint = useMemo(
+    () =>
+      liveInspectedPlayer
+        ? resolvePaintInfo(liveInspectedPlayer.paintColour, liveInspectedPlayer.paintPalette)
+        : null,
+    [liveInspectedPlayer]
+  );
+
+  const inspectedTitle = liveInspectedPlayer
+    ? liveInspectedPlayer.name ||
+      inspectedPlayerVeh?.name ||
+      `Rival ${liveInspectedPlayer.slot + 1}`
+    : inspected?.collectibleLabel ?? inspected?.poi?.name ?? inspected?.lookup.streetName ?? '';
   const inspectedDistM = inspected
-    ? Math.hypot(inspected.x - frame.x, inspected.z - frame.z)
+    ? Math.hypot(inspectedX - frame.x, inspectedZ - frame.z)
     : 0;
 
   return (
@@ -497,13 +850,14 @@ export default function App() {
         selectedPin={
           inspected
             ? {
-                x: inspected.x,
+                x: inspectedX,
                 y: inspectedY,
-                z: inspected.z,
+                z: inspectedZ,
                 label: inspectedTitle,
               }
             : null
         }
+        stepPreviewPin={stepPreviewPin}
         activeRoute={activeRoute}
         traveledDistanceM={routeProgress?.traveledDistanceM ?? 0}
         nextTurnDistanceM={
@@ -518,14 +872,22 @@ export default function App() {
         focusSignal={focusSignal}
         fitBoundsSignal={fitBoundsSignal}
         driveZoomSignal={driveZoomSignal}
+        nudgeSignal={nudgeSignal}
         onBreakFollow={() => setFollowCar(false)}
+        onRecenterCar={() => {
+          setStepPreviewPin(null);
+          setFollowCar(true);
+        }}
         onToggleHeadingUp={() => {
+          setStepPreviewPin(null);
           setFollowCar(true);
           setHeadingUp((h) => !h);
         }}
-        onSelectPoint={(x, z, lookup, poi, collectibleLabel) =>
-          setInspected({ x, z, lookup, poi, collectibleLabel })
-        }
+        onSelectPlayer={(player) => handleSelectPlayer(player, false)}
+        onSelectPoint={(x, z, lookup, poi, collectibleLabel) => {
+          setStepPreviewPin(null);
+          setInspected({ x, z, lookup, poi, collectibleLabel });
+        }}
       />
 
       {/* Top-Left Location Search & Neutral Live GPS Telemetry Card */}
@@ -539,11 +901,13 @@ export default function App() {
         />
 
         {/* Neutral Live GPS Telemetry Card */}
-        <div className="pointer-events-auto rounded-2xl bg-[var(--md-surface)]/95 border border-[var(--md-outline)] shadow-sm px-3.5 py-2">
+        <div className="pointer-events-auto rounded-2xl bg-[var(--md-surface)]/95 border border-[var(--md-outline)] shadow-sm px-3.5 py-2.5">
           <div className="flex items-center justify-between gap-2.5">
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-semibold text-[var(--md-on-surface)] truncate">
-                {hudPrimaryTitle}
+              <div className="flex items-center gap-1.5 min-w-0">
+                <div className="text-xs sm:text-sm font-semibold text-[var(--md-on-surface)] truncate">
+                  {hudPrimaryTitle}
+                </div>
               </div>
               <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--md-on-surface-variant)] truncate">
                 {status === 'connected' && frame.inGame && (
@@ -553,6 +917,12 @@ export default function App() {
                   />
                 )}
                 <span className="truncate">{liveRoad.districtName}</span>
+                {formattedTimeOfDay && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-tabular shrink-0">{formattedTimeOfDay}</span>
+                  </>
+                )}
                 {(liveRoad.isTunnel || routeProgress?.inTunnel) && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -581,8 +951,8 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="text-right">
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="text-right pr-0.5">
                 <div className="text-base font-bold font-mono-tabular leading-none text-[var(--md-on-surface)]">
                   {displaySpeed}
                 </div>
@@ -590,6 +960,26 @@ export default function App() {
                   {unit.toUpperCase()} · {cardinal}
                 </div>
               </div>
+
+              {remotePlayers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPlayersPanelOpen((v) => !v)}
+                  aria-label="Toggle rivals and online players"
+                  aria-expanded={playersPanelOpen}
+                  title="Rivals & Online Players"
+                  className={`min-h-[40px] px-2 rounded-xl border flex items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] cursor-pointer ${
+                    playersPanelOpen
+                      ? 'bg-[var(--md-primary-container)] border-[var(--md-primary)]/40 text-[var(--md-on-primary-container)]'
+                      : 'bg-[var(--md-surface-variant)] border-[var(--md-outline)] text-[var(--md-on-surface-variant)] hover:text-[var(--md-on-surface)]'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span className="text-xs font-semibold font-mono-tabular">
+                    {remotePlayers.length}
+                  </span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -609,6 +999,86 @@ export default function App() {
               </button>
             </div>
           </div>
+
+          {frame.inGame && (frame.vehicleId || frame.vehicleName) && (
+            <VehicleBadge frame={frame} vehicleMeta={vehicleMeta} paintInfo={paintInfo} />
+          )}
+
+          {frame.eventActive && activeEventLabel && !destination && (
+            <div className="mt-2 pt-2 border-t border-[var(--md-outline)] flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="px-1.5 py-0.5 rounded-[4px] bg-amber-500/15 border border-amber-500/35 text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300 shrink-0">
+                  {activeEventLabel}
+                </span>
+                {frame.eventTarget !== undefined && frame.eventTarget > 0 && (
+                  <span className="font-mono-tabular text-[11px] font-medium text-[var(--md-on-surface)] truncate">
+                    {Math.round(frame.eventScore ?? 0).toLocaleString()} /{' '}
+                    {Math.round(frame.eventTarget).toLocaleString()}
+                  </span>
+                )}
+              </div>
+              {formattedEventTimer && (
+                <span className="font-mono-tabular text-xs font-bold text-[var(--md-on-surface)] shrink-0">
+                  {formattedEventTimer}
+                </span>
+              )}
+            </div>
+          )}
+
+          {playersPanelOpen && remotePlayers.length > 0 && (
+            <div className="mt-2 pt-2 border-t border-[var(--md-outline)] space-y-1 max-h-44 overflow-y-auto overscroll-contain">
+              {remotePlayers.map((rp) => {
+                const rpVeh = lookupVehicleById(rp.vehicleId);
+                const rpPaint = resolvePaintInfo(rp.paintColour, rp.paintPalette);
+                const rpSpeed =
+                  unit === 'mph'
+                    ? Math.round(rp.speedMps * 2.23694)
+                    : Math.round(rp.speedMps * 3.6);
+                const rpDist = Math.hypot(rp.x - frame.x, rp.z - frame.z);
+                return (
+                  <button
+                    key={rp.slot}
+                    type="button"
+                    onClick={() => handleSelectPlayer(rp, true)}
+                    className="w-full min-h-[42px] rounded-lg px-2 py-1.5 bg-[var(--md-surface-variant)]/70 hover:bg-[var(--md-surface-container)] flex items-center justify-between gap-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)]"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-[3px] border border-black/20 dark:border-white/25 shrink-0"
+                        style={{ backgroundColor: rp.crashing ? '#EF4444' : rpPaint.hex }}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-semibold text-[var(--md-on-surface)] truncate">
+                            {rp.name || rpVeh?.name || `Rival ${rp.slot + 1}`}
+                          </span>
+                          {rp.crashing && (
+                            <span className="px-1 py-0.5 rounded-[4px] bg-rose-500/15 border border-rose-500/35 text-[9px] font-semibold uppercase text-rose-700 dark:text-rose-300 leading-none shrink-0">
+                              Crash
+                            </span>
+                          )}
+                        </div>
+                        {rp.name && rpVeh?.name && (
+                          <div className="text-[10px] text-[var(--md-on-surface-variant)] truncate">
+                            {rpVeh.name}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 font-mono-tabular">
+                      <div className="text-[11px] font-semibold text-[var(--md-on-surface)]">
+                        {formatRouteDistance(rpDist, unit)}
+                      </div>
+                      <div className="text-[10px] text-[var(--md-on-surface-variant)]">
+                        {rpSpeed} {unit.toUpperCase()}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {wsPanelOpen && (
             <div className="mt-2 pt-2 border-t border-[var(--md-outline)] space-y-2 text-xs">
@@ -665,6 +1135,8 @@ export default function App() {
           layers={layers}
           onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
           onToggleLayer={handleToggleLayer}
+          onTogglePoiCategory={handleTogglePoiCategory}
+          onResetPoiCategories={handleResetPoiCategories}
           onToggleUnit={() => setUnit((u) => (u === 'mph' ? 'kmh' : 'mph'))}
         />
       </div>
@@ -678,12 +1150,17 @@ export default function App() {
             headingUp={headingUp}
             view25D={view25D}
             onToggleHeadingUp={() => {
+              setStepPreviewPin(null);
               setFollowCar(true);
               setHeadingUp((h) => !h);
             }}
             onToggle25D={() => setView25D((v) => !v)}
-            onRecenter={() => setFollowCar(true)}
+            onRecenter={() => {
+              setStepPreviewPin(null);
+              setFollowCar(true);
+            }}
             onOverviewCity={() => {
+              setStepPreviewPin(null);
               setFollowCar(false);
               setHeadingUp(false);
               setOverviewSignal((s) => s + 1);
@@ -699,14 +1176,37 @@ export default function App() {
             <div className="pointer-events-auto w-full rounded-2xl bg-[var(--md-surface)]/96 border border-[var(--md-outline)] shadow-lg px-3.5 py-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-semibold text-[var(--md-on-surface)] truncate">
-                    {inspectedTitle}
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {inspectedPlayerPaint && (
+                      <span
+                        className="w-2.5 h-2.5 rounded-[3px] border border-black/20 dark:border-white/25 shrink-0"
+                        style={{
+                          backgroundColor: liveInspectedPlayer?.crashing
+                            ? '#EF4444'
+                            : inspectedPlayerPaint.hex,
+                        }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="text-sm font-semibold text-[var(--md-on-surface)] truncate">
+                      {inspectedTitle}
+                    </div>
+                    {liveInspectedPlayer?.crashing && (
+                      <span className="px-1.5 py-0.5 rounded-[4px] bg-rose-500/15 border border-rose-500/40 text-[9px] font-semibold uppercase text-rose-700 dark:text-rose-300 leading-none shrink-0">
+                        Crashing
+                      </span>
+                    )}
                   </div>
                   <div className="mt-0.5 text-[11px] text-[var(--md-on-surface-variant)] truncate">
-                    {inspected.poi
-                      ? `${POI_CATEGORY_META[inspected.poi.type].label} · ${inspected.lookup.districtName}`
-                      : inspected.lookup.districtName}
-                    {inspected.lookup.stackTotal &&
+                    {liveInspectedPlayer
+                      ? `${inspectedPlayerVeh?.name || 'Rival Vehicle'} · ${Math.round(
+                          liveInspectedPlayer.speedMps * (unit === 'mph' ? 2.23694 : 3.6)
+                        )} ${unit.toUpperCase()}`
+                      : inspected.poi
+                        ? `${POI_CATEGORY_META[inspected.poi.type].label} · ${inspected.lookup.districtName}`
+                        : inspected.lookup.districtName}
+                    {!liveInspectedPlayer &&
+                    inspected.lookup.stackTotal &&
                     inspected.lookup.stackTotal >= 2 &&
                     inspected.lookup.stackLevel ? (
                       <>
@@ -715,7 +1215,8 @@ export default function App() {
                           Deck {inspected.lookup.stackLevel}/{inspected.lookup.stackTotal}
                         </span>
                       </>
-                    ) : inspected.lookup.bridgeClearanceM &&
+                    ) : !liveInspectedPlayer &&
+                      inspected.lookup.bridgeClearanceM &&
                       inspected.lookup.bridgeClearanceM >= 4 ? (
                       <>
                         <span aria-hidden="true"> · </span>
@@ -730,11 +1231,11 @@ export default function App() {
                     </span>
                     <span aria-hidden="true"> · </span>
                     <span className="font-mono-tabular">
-                      ({Math.round(inspected.x)}, {Math.round(inspectedY)},{' '}
-                      {Math.round(inspected.z)})
+                      ({Math.round(inspectedX)}, {Math.round(inspectedY)},{' '}
+                      {Math.round(inspectedZ)})
                     </span>
                   </div>
-                  {inspected.poi?.hint && (
+                  {inspected.poi?.hint && !liveInspectedPlayer && (
                     <div className="mt-1 text-[11px] text-[var(--md-on-surface-variant)] truncate">
                       {inspected.poi.hint}
                     </div>
@@ -757,11 +1258,13 @@ export default function App() {
                   onClick={() =>
                     startNavigation(
                       {
-                        x: inspected.x,
+                        x: inspectedX,
                         y: inspectedY,
-                        z: inspected.z,
+                        z: inspectedZ,
                         name: inspectedTitle,
-                        subtitle: inspected.lookup.districtName,
+                        subtitle: liveInspectedPlayer
+                          ? inspectedPlayerVeh?.name || 'Rival Player'
+                          : inspected.lookup.districtName,
                         poi: inspected.poi,
                       },
                       true
@@ -770,28 +1273,34 @@ export default function App() {
                   className="flex-1 min-h-[44px] sm:min-h-[40px] px-3.5 rounded-xl bg-[var(--md-primary)] text-white dark:text-[#16181C] text-xs font-semibold whitespace-nowrap flex items-center justify-center gap-1.5 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--md-primary)] transition-opacity cursor-pointer"
                 >
                   <Navigation className="w-3.5 h-3.5" />
-                  <span>Route Here</span>
+                  <span>{liveInspectedPlayer ? 'Route to Player' : 'Route Here'}</span>
                 </button>
 
-                {!wsEnabled && (
+                {!wsEnabled && !liveInspectedPlayer && (
                   <button
                     type="button"
                     onClick={() => {
                       pushFrame({
-                        x: inspected.x,
+                        x: inspectedX,
                         y: inspectedY,
-                        z: inspected.z,
+                        z: inspectedZ,
                         speedMps: 0,
                       });
                       if (destination) {
                         const updated = findFastestRoute(
-                          inspected.x,
-                          inspected.z,
+                          inspectedX,
+                          inspectedZ,
                           inspectedY,
                           destination,
                           { allowShortcuts }
                         );
-                        if (updated) setActiveRoute(updated);
+                        if (updated) {
+                          setActiveRoute(updated);
+                          lastSpokenKeyRef.current = '';
+                          lastRerouteAtRef.current = Date.now();
+                          lastReroutePosRef.current.x = inspectedX;
+                          lastReroutePosRef.current.z = inspectedZ;
+                        }
                       }
                       setFollowCar(true);
                     }}
@@ -808,6 +1317,26 @@ export default function App() {
           {/* Green Bottom Drive View & Turn-by-Turn Navigation Tile */}
           {destination && activeRoute && routeProgress && (
             <div className="pointer-events-auto w-full rounded-2xl bg-emerald-700/96 dark:bg-emerald-900/96 border border-emerald-500/75 dark:border-emerald-700/80 text-white shadow-xl px-3.5 py-3">
+              {frame.eventActive && activeEventLabel && (
+                <div className="mb-2 pb-1.5 border-b border-white/15 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="px-1.5 py-0.5 rounded-[4px] bg-white/18 text-[10px] font-semibold uppercase tracking-wide text-white shrink-0">
+                      {activeEventLabel}
+                    </span>
+                    {frame.eventTarget !== undefined && frame.eventTarget > 0 && (
+                      <span className="font-mono-tabular text-[11px] text-emerald-50/90 truncate">
+                        {Math.round(frame.eventScore ?? 0).toLocaleString()} /{' '}
+                        {Math.round(frame.eventTarget).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                  {formattedEventTimer && (
+                    <span className="font-mono-tabular text-xs font-bold text-white shrink-0">
+                      {formattedEventTimer}
+                    </span>
+                  )}
+                </div>
+              )}
               {stepsOpen && (
                 <div className="mb-2.5 pb-2 border-b border-white/15">
                   <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
@@ -840,6 +1369,12 @@ export default function App() {
                           onClick={() => {
                             setFollowCar(false);
                             setHeadingUp(false);
+                            setStepPreviewPin({
+                              x: step.x,
+                              y: step.y,
+                              z: step.z,
+                              label: step.instruction,
+                            });
                             setFocusSignal((s) => ({
                               x: step.x,
                               z: step.z,

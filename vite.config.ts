@@ -103,6 +103,19 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      chunkSizeWarningLimit: 1500,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'three', test: /[\\/]node_modules[\\/]three[\\/]/ },
+              { name: 'map-data', test: /[\\/]src[\\/]data[\\/]paradise/ },
+            ],
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
