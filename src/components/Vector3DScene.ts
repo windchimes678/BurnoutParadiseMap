@@ -35,6 +35,14 @@ const CLS_BASE_OFFSET: Record<RoadClass, number> = {
   highway: -7,
 };
 const SUB_BUCKET_COUNT = 4;
+const SECTOR_GRID = 4;
+const SECTOR_COUNT = SECTOR_GRID * SECTOR_GRID;
+
+function getSectorIdx(cx: number, cz: number): number {
+  const sx = Math.max(0, Math.min(SECTOR_GRID - 1, Math.floor(((cx + 4800) / 8800) * SECTOR_GRID)));
+  const sz = Math.max(0, Math.min(SECTOR_GRID - 1, Math.floor(((cz + 4800) / 7200) * SECTOR_GRID)));
+  return sx * SECTOR_GRID + sz;
+}
 
 const QUARRY_3D_HEIGHTS = [24, 14, 3, -6];
 
@@ -265,6 +273,15 @@ function computeTerrainData(): TerrainMeshData {
     return { poly, minX: gMinX - 18, maxX: gMaxX + 18, minZ: gMinZ - 18, maxZ: gMaxZ + 18 };
   });
 
+  let mMinX = Infinity, mMaxX = -Infinity, mMinZ = Infinity, mMaxZ = -Infinity;
+  for (let k = 0; k < MAINLAND_POLYGON.length; k++) {
+    const [px, pz] = MAINLAND_POLYGON[k];
+    if (px < mMinX) mMinX = px;
+    if (px > mMaxX) mMaxX = px;
+    if (pz < mMinZ) mMinZ = pz;
+    if (pz > mMaxZ) mMaxZ = pz;
+  }
+
   const positions = new Float32Array(vertCount * 3);
   const colors = new Float32Array(vertCount * 3);
   const altT = new Float32Array(vertCount);
@@ -272,10 +289,11 @@ function computeTerrainData(): TerrainMeshData {
 
   for (let r = 0; r < rows; r++) {
     const z = minZ + r * step;
+    const zInMain = z >= mMinZ && z <= mMaxZ;
     for (let c = 0; c < cols; c++) {
       const x = minX + c * step;
       const idx = r * cols + c;
-      const inside = pointInPoly2D(x, z, MAINLAND_POLYGON);
+      const inside = zInMain && x >= mMinX && x <= mMaxX && pointInPoly2D(x, z, MAINLAND_POLYGON);
       insideMask[idx] = inside ? 1 : 0;
 
       let y = inside ? TERRAIN_GRID_Y[idx] : -2.2;
@@ -476,16 +494,34 @@ export class Vector3DScene {
   private terrainPickMesh!: THREE.Mesh;
   private railLine!: THREE.LineSegments;
   private shortcutMeshes: THREE.Mesh[] = [];
-  private shortcutCurb: THREE.LineSegments | null = null;
+  private shortcutCurbs: THREE.LineSegments[] = [];
   private streetMeshes: THREE.Mesh[] = [];
-  private streetCurb: THREE.LineSegments | null = null;
+  private streetCurbs: THREE.LineSegments[] = [];
   private buildingsGroup = new THREE.Group();
+  private buildingMeshes: THREE.InstancedMesh[] = [];
   private bridgePierMesh!: THREE.InstancedMesh;
-  private arrowWideLines!: THREE.LineSegments;
-  private arrowStdLines!: THREE.LineSegments;
+  private arrowWideGroup = new THREE.Group();
+  private arrowStdGroup = new THREE.Group();
   private routeGroup = new THREE.Group();
   private lastRouteRef: ComputedRoute | null = null;
   private lastRouteBucket = -1;
+  private sceneDirty = true;
+  private lastShowShortcuts: boolean | null = null;
+  private lastShowTrafficLanes: boolean | null = null;
+  private lastShowBuildings: boolean | null = null;
+  private lastCamSig = {
+    width: -1,
+    height: -1,
+    camX: NaN,
+    camY: NaN,
+    camZ: NaN,
+    zoom: NaN,
+    rotationRad: NaN,
+    tiltT: NaN,
+    followCar: false,
+    headingUp: false,
+    hasActiveRoute: false,
+  };
 
   private constructor(
     renderer: THREE.WebGLRenderer,
@@ -504,16 +540,18 @@ export class Vector3DScene {
     this.fog = new THREE.Fog(p.sky, 4500, 14000);
     this.scene.fog = this.fog;
 
-    // Studio IBL environment for subtle water & building roof reflectance
-    try {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      const envScene = new RoomEnvironment();
-      this.envRT = pmrem.fromScene(envScene, 0.04);
-      this.scene.environment = this.envRT.texture;
-      envScene.dispose();
-      pmrem.dispose();
-    } catch {
-      this.envRT = null;
+    // Studio IBL environment for subtle water & building roof reflectance (skip on software WebGL)
+    if (!this.isSoftwareGl) {
+      try {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        const envScene = new RoomEnvironment();
+        this.envRT = pmrem.fromScene(envScene, 0.04);
+        this.scene.environment = this.envRT.texture;
+        envScene.dispose();
+        pmrem.dispose();
+      } catch {
+        this.envRT = null;
+      }
     }
 
     this.hemiLight = new THREE.HemisphereLight(
@@ -606,6 +644,7 @@ export class Vector3DScene {
 
   private onContextRestored = () => {
     this.contextLost = false;
+    this.sceneDirty = true;
   };
 
   isContextLost(): boolean {
@@ -831,10 +870,11 @@ export class Vector3DScene {
     this.routeRemainingFillMat.color.setHex(p.routeFill);
     this.routeGhostMat.color.setHex(p.routeGhost);
 
-    const bldgMesh = this.buildingsGroup.children[0] as THREE.InstancedMesh | undefined;
-    if (bldgMesh && bldgMesh.instanceColor) {
-      const col = new THREE.Color();
-      const base = new THREE.Color(p.buildingBase);
+    const col = new THREE.Color();
+    const base = new THREE.Color(p.buildingBase);
+    for (let bi = 0; bi < this.buildingMeshes.length; bi++) {
+      const bldgMesh = this.buildingMeshes[bi];
+      if (!bldgMesh.instanceColor) continue;
       for (let i = 0; i < bldgMesh.count; i++) {
         const shade = 0.92 + ((i * 37) % 17) * 0.01;
         col.copy(base).multiplyScalar(shade);
@@ -842,6 +882,7 @@ export class Vector3DScene {
       }
       bldgMesh.instanceColor.needsUpdate = true;
     }
+    this.sceneDirty = true;
   }
 
   private buildEnvironmentMeshes() {
@@ -1157,33 +1198,57 @@ export class Vector3DScene {
       pos: number[];
       triQuadMap: number[];
     }
-    const buckets: Record<RoadClass, { subs: SubBucketData[]; curb: number[] }> = {
-      street: { subs: Array.from({ length: SUB_BUCKET_COUNT }, () => ({ pos: [], triQuadMap: [] })), curb: [] },
-      arterial: { subs: Array.from({ length: SUB_BUCKET_COUNT }, () => ({ pos: [], triQuadMap: [] })), curb: [] },
-      highway: { subs: Array.from({ length: SUB_BUCKET_COUNT }, () => ({ pos: [], triQuadMap: [] })), curb: [] },
-      shortcut: { subs: Array.from({ length: SUB_BUCKET_COUNT }, () => ({ pos: [], triQuadMap: [] })), curb: [] },
-      car_park: { subs: Array.from({ length: SUB_BUCKET_COUNT }, () => ({ pos: [], triQuadMap: [] })), curb: [] },
-      offroad: { subs: Array.from({ length: SUB_BUCKET_COUNT }, () => ({ pos: [], triQuadMap: [] })), curb: [] },
+    const mkSectorSubs = (): SubBucketData[] =>
+      Array.from({ length: SECTOR_COUNT }, () => ({ pos: [], triQuadMap: [] }));
+
+    const buckets: Record<RoadClass, { subs: SubBucketData[][]; curbs: number[][] }> = {
+      street: {
+        subs: Array.from({ length: SUB_BUCKET_COUNT }, mkSectorSubs),
+        curbs: Array.from({ length: SECTOR_COUNT }, () => []),
+      },
+      arterial: {
+        subs: Array.from({ length: SUB_BUCKET_COUNT }, mkSectorSubs),
+        curbs: Array.from({ length: SECTOR_COUNT }, () => []),
+      },
+      highway: {
+        subs: Array.from({ length: SUB_BUCKET_COUNT }, mkSectorSubs),
+        curbs: Array.from({ length: SECTOR_COUNT }, () => []),
+      },
+      shortcut: {
+        subs: Array.from({ length: SUB_BUCKET_COUNT }, mkSectorSubs),
+        curbs: Array.from({ length: SECTOR_COUNT }, () => []),
+      },
+      car_park: {
+        subs: Array.from({ length: SUB_BUCKET_COUNT }, mkSectorSubs),
+        curbs: Array.from({ length: SECTOR_COUNT }, () => []),
+      },
+      offroad: {
+        subs: Array.from({ length: SUB_BUCKET_COUNT }, mkSectorSubs),
+        curbs: Array.from({ length: SECTOR_COUNT }, () => []),
+      },
     };
-    const tunnelBucket = { pos: [] as number[], curb: [] as number[], triQuadMap: [] as number[] };
-    const bridgeEdgePos: number[] = [];
+    const tunnelSectors: Array<{ pos: number[]; curb: number[]; triQuadMap: number[] }> =
+      Array.from({ length: SECTOR_COUNT }, () => ({ pos: [], curb: [], triQuadMap: [] }));
+    const bridgeEdgeSectors: number[][] = Array.from({ length: SECTOR_COUNT }, () => []);
     const pierTransforms: Array<{ x: number; yBot: number; yTop: number; z: number }> = [];
 
     for (let qi = 0; qi < quads.length; qi++) {
       const q = quads[qi];
+      const sec = getSectorIdx(q.cx, q.cz);
       const yLift = q.isTunnel ? -0.25 : 0.18 + q.layer * 0.04 + q.subBucket * 0.012;
 
       if (q.isTunnel) {
+        const ts = tunnelSectors[sec];
         pushQuadUpwardTriangles(
-          tunnelBucket.pos,
+          ts.pos,
           q.x0, q.y0 + yLift, q.z0,
           q.x1, q.y1 + yLift, q.z1,
           q.x2, q.y2 + yLift, q.z2,
           q.x3, q.y3 + yLift, q.z3
         );
-        tunnelBucket.triQuadMap.push(q.i, q.i);
+        ts.triQuadMap.push(q.i, q.i);
       } else {
-        const sub = buckets[q.cls].subs[q.subBucket];
+        const sub = buckets[q.cls].subs[q.subBucket][sec];
         pushQuadUpwardTriangles(
           sub.pos,
           q.x0, q.y0 + yLift, q.z0,
@@ -1197,7 +1262,7 @@ export class Vector3DScene {
       const vx = [q.x0, q.x1, q.x2, q.x3];
       const vy = [q.y0, q.y1, q.y2, q.y3];
       const vz = [q.z0, q.z1, q.z2, q.z3];
-      const curbTarget = q.isTunnel ? tunnelBucket.curb : buckets[q.cls].curb;
+      const curbTarget = q.isTunnel ? tunnelSectors[sec].curb : buckets[q.cls].curbs[sec];
       const curbLift = yLift + 0.14;
 
       for (let e = 0; e < 4; e++) {
@@ -1214,7 +1279,7 @@ export class Vector3DScene {
           const bx = vx[ne], byT = vy[ne] + yLift, bz = vz[ne];
           const ayB = ayT - deckThick;
           const byB = byT - deckThick;
-          bridgeEdgePos.push(
+          bridgeEdgeSectors[sec].push(
             ax, ayT, az, bx, byT, bz, ax, ayB, az,
             bx, byT, bz, bx, byB, bz, ax, ayB, az
           );
@@ -1227,68 +1292,84 @@ export class Vector3DScene {
       }
     }
 
-    // Tunnel mesh + dashed curbs
-    if (tunnelBucket.pos.length > 0) {
-      const tg = new THREE.BufferGeometry();
-      tg.setAttribute('position', new THREE.Float32BufferAttribute(tunnelBucket.pos, 3));
-      tg.computeVertexNormals();
-      const tm = new THREE.Mesh(tg, this.tunnelFillMat);
-      tm.renderOrder = 4;
-      tm.userData.triQuadMap = new Int32Array(tunnelBucket.triQuadMap);
-      this.scene.add(tm);
-      this.roadPickMeshes.push(tm);
-
-      const tcg = new THREE.BufferGeometry();
-      tcg.setAttribute('position', new THREE.Float32BufferAttribute(tunnelBucket.curb, 3));
-      const tCurb = new THREE.LineSegments(tcg, this.tunnelCurbMat);
-      tCurb.computeLineDistances();
-      tCurb.renderOrder = 5;
-      this.scene.add(tCurb);
+    // Tunnel sector meshes + dashed curbs
+    for (let sec = 0; sec < SECTOR_COUNT; sec++) {
+      const ts = tunnelSectors[sec];
+      if (ts.pos.length > 0) {
+        const tg = new THREE.BufferGeometry();
+        tg.setAttribute('position', new THREE.Float32BufferAttribute(ts.pos, 3));
+        tg.computeVertexNormals();
+        tg.computeBoundingSphere();
+        const tm = new THREE.Mesh(tg, this.tunnelFillMat);
+        tm.renderOrder = 4;
+        tm.userData.triQuadMap = new Int32Array(ts.triQuadMap);
+        this.scene.add(tm);
+        this.roadPickMeshes.push(tm);
+      }
+      if (ts.curb.length > 0) {
+        const tcg = new THREE.BufferGeometry();
+        tcg.setAttribute('position', new THREE.Float32BufferAttribute(ts.curb, 3));
+        tcg.computeBoundingSphere();
+        const tCurb = new THREE.LineSegments(tcg, this.tunnelCurbMat);
+        tCurb.computeLineDistances();
+        tCurb.renderOrder = 5;
+        this.scene.add(tCurb);
+      }
     }
 
-    // Surface road meshes by class + coplanar sub-bucket
+    // Surface road sector meshes by class + coplanar sub-bucket
     for (let ci = 0; ci < DRAW_ORDER.length; ci++) {
       const cls = DRAW_ORDER[ci];
       const b = buckets[cls];
       const classMeshes: THREE.Mesh[] = [];
+      const classCurbs: THREE.LineSegments[] = [];
 
       for (let sb = 0; sb < SUB_BUCKET_COUNT; sb++) {
-        const sub = b.subs[sb];
-        if (sub.pos.length === 0) continue;
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(sub.pos, 3));
-        g.computeVertexNormals();
-        const m = new THREE.Mesh(g, this.roadFillMats[cls][sb]);
-        m.renderOrder = 10 + ci * SUB_BUCKET_COUNT + sb;
-        m.userData.triQuadMap = new Int32Array(sub.triQuadMap);
-        this.scene.add(m);
-        this.roadPickMeshes.push(m);
-        classMeshes.push(m);
+        for (let sec = 0; sec < SECTOR_COUNT; sec++) {
+          const sub = b.subs[sb][sec];
+          if (sub.pos.length === 0) continue;
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(sub.pos, 3));
+          g.computeVertexNormals();
+          g.computeBoundingSphere();
+          const m = new THREE.Mesh(g, this.roadFillMats[cls][sb]);
+          m.renderOrder = 10 + ci * SUB_BUCKET_COUNT + sb;
+          m.userData.triQuadMap = new Int32Array(sub.triQuadMap);
+          this.scene.add(m);
+          this.roadPickMeshes.push(m);
+          classMeshes.push(m);
+        }
       }
 
-      let curbLines: THREE.LineSegments | null = null;
-      if (b.curb.length > 0) {
+      for (let sec = 0; sec < SECTOR_COUNT; sec++) {
+        const curbArr = b.curbs[sec];
+        if (curbArr.length === 0) continue;
         const cg = new THREE.BufferGeometry();
-        cg.setAttribute('position', new THREE.Float32BufferAttribute(b.curb, 3));
-        curbLines = new THREE.LineSegments(cg, this.roadCurbMats[cls]);
+        cg.setAttribute('position', new THREE.Float32BufferAttribute(curbArr, 3));
+        cg.computeBoundingSphere();
+        const curbLines = new THREE.LineSegments(cg, this.roadCurbMats[cls]);
         curbLines.renderOrder = 40 + ci;
         this.scene.add(curbLines);
+        classCurbs.push(curbLines);
       }
 
       if (cls === 'shortcut') {
         this.shortcutMeshes = classMeshes;
-        this.shortcutCurb = curbLines;
+        this.shortcutCurbs = classCurbs;
       } else if (cls === 'street') {
         this.streetMeshes = classMeshes;
-        this.streetCurb = curbLines;
+        this.streetCurbs = classCurbs;
       }
     }
 
-    // Bridge side fascia walls
-    if (bridgeEdgePos.length > 0) {
+    // Bridge side fascia walls (sector-chunked for frustum culling)
+    for (let sec = 0; sec < SECTOR_COUNT; sec++) {
+      const bPos = bridgeEdgeSectors[sec];
+      if (bPos.length === 0) continue;
       const bg = new THREE.BufferGeometry();
-      bg.setAttribute('position', new THREE.Float32BufferAttribute(bridgeEdgePos, 3));
+      bg.setAttribute('position', new THREE.Float32BufferAttribute(bPos, 3));
       bg.computeVertexNormals();
+      bg.computeBoundingSphere();
       const fasciaMesh = new THREE.Mesh(bg, this.bridgeEdgeMat);
       fasciaMesh.renderOrder = 8;
       this.scene.add(fasciaMesh);
@@ -1397,59 +1478,73 @@ export class Vector3DScene {
 
     if (allBldgs.length === 0) return;
 
+    const sectorBldgs: BldgBox[][] = Array.from({ length: SECTOR_COUNT }, () => []);
+    for (let i = 0; i < allBldgs.length; i++) {
+      const b = allBldgs[i];
+      sectorBldgs[getSectorIdx(b.cx, b.cz)].push(b);
+    }
+
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
-    const mesh = new THREE.InstancedMesh(unitBox, this.buildingMat, allBldgs.length);
     const mat = new THREE.Matrix4();
     const pos = new THREE.Vector3();
     const quat = new THREE.Quaternion();
     const scl = new THREE.Vector3();
     const col = new THREE.Color();
     const baseCol = new THREE.Color(PALETTE_3D[this.currentTheme].buildingBase);
-    const roofEdgePos: number[] = [];
 
-    for (let i = 0; i < allBldgs.length; i++) {
-      const b = allBldgs[i];
-      const skirt = 2.4;
-      const totalH = b.h + skirt;
-      pos.set(b.cx, b.yBase - skirt + totalH * 0.5, b.cz);
-      scl.set(b.w, totalH, b.d);
-      mat.compose(pos, quat, scl);
-      mesh.setMatrixAt(i, mat);
+    for (let sec = 0; sec < SECTOR_COUNT; sec++) {
+      const list = sectorBldgs[sec];
+      if (list.length === 0) continue;
 
-      const shade = 0.92 + ((i * 37) % 17) * 0.01;
-      col.copy(baseCol).multiplyScalar(shade);
-      mesh.setColorAt(i, col);
+      const mesh = new THREE.InstancedMesh(unitBox, this.buildingMat, list.length);
+      const roofEdgePos: number[] = [];
 
-      const yTop = b.yBase + b.h + 0.08;
-      const hx = b.w * 0.5;
-      const hz = b.d * 0.5;
-      const x0 = b.cx - hx;
-      const x1 = b.cx + hx;
-      const z0 = b.cz - hz;
-      const z1 = b.cz + hz;
-      roofEdgePos.push(
-        x0, yTop, z0, x1, yTop, z0,
-        x1, yTop, z0, x1, yTop, z1,
-        x1, yTop, z1, x0, yTop, z1,
-        x0, yTop, z1, x0, yTop, z0
-      );
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        const skirt = 2.4;
+        const totalH = b.h + skirt;
+        pos.set(b.cx, b.yBase - skirt + totalH * 0.5, b.cz);
+        scl.set(b.w, totalH, b.d);
+        mat.compose(pos, quat, scl);
+        mesh.setMatrixAt(i, mat);
+
+        const shade = 0.92 + ((i * 37) % 17) * 0.01;
+        col.copy(baseCol).multiplyScalar(shade);
+        mesh.setColorAt(i, col);
+
+        const yTop = b.yBase + b.h + 0.08;
+        const hx = b.w * 0.5;
+        const hz = b.d * 0.5;
+        const x0 = b.cx - hx;
+        const x1 = b.cx + hx;
+        const z0 = b.cz - hz;
+        const z1 = b.cz + hz;
+        roofEdgePos.push(
+          x0, yTop, z0, x1, yTop, z0,
+          x1, yTop, z0, x1, yTop, z1,
+          x1, yTop, z1, x0, yTop, z1,
+          x0, yTop, z1, x0, yTop, z0
+        );
+      }
+
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      this.buildingMeshes.push(mesh);
+
+      const edgeGeom = new THREE.BufferGeometry();
+      edgeGeom.setAttribute('position', new THREE.Float32BufferAttribute(roofEdgePos, 3));
+      edgeGeom.computeBoundingSphere();
+      const edgeLines = new THREE.LineSegments(edgeGeom, this.buildingEdgeMat);
+
+      this.buildingsGroup.add(mesh, edgeLines);
     }
-
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingSphere();
-
-    const edgeGeom = new THREE.BufferGeometry();
-    edgeGeom.setAttribute('position', new THREE.Float32BufferAttribute(roofEdgePos, 3));
-    const edgeLines = new THREE.LineSegments(edgeGeom, this.buildingEdgeMat);
-
-    this.buildingsGroup.add(mesh, edgeLines);
     this.scene.add(this.buildingsGroup);
   }
 
   private buildTrafficArrows(trafficArrows: Float32Array) {
-    const widePos: number[] = [];
-    const stdPos: number[] = [];
+    const wideSectors: number[][] = Array.from({ length: SECTOR_COUNT }, () => []);
+    const stdSectors: number[][] = Array.from({ length: SECTOR_COUNT }, () => []);
 
     for (let i = 0; i + 5 < trafficArrows.length; i += 6) {
       const ax = trafficArrows[i];
@@ -1468,21 +1563,30 @@ export class Vector3DScene {
       const rx = ax - cosA * aLen * 0.45 + sinA * aHalf;
       const rz = az - sinA * aLen * 0.45 - cosA * aHalf;
 
-      const dst = isWide ? widePos : stdPos;
+      const sec = getSectorIdx(ax, az);
+      const dst = isWide ? wideSectors[sec] : stdSectors[sec];
       dst.push(lx, wy, lz, tx, wy, tz, tx, wy, tz, rx, wy, rz);
     }
 
-    const wg = new THREE.BufferGeometry();
-    wg.setAttribute('position', new THREE.Float32BufferAttribute(widePos, 3));
-    this.arrowWideLines = new THREE.LineSegments(wg, this.arrowWideMat);
-    this.arrowWideLines.renderOrder = 48;
-    this.scene.add(this.arrowWideLines);
-
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(stdPos, 3));
-    this.arrowStdLines = new THREE.LineSegments(sg, this.arrowStdMat);
-    this.arrowStdLines.renderOrder = 48;
-    this.scene.add(this.arrowStdLines);
+    for (let sec = 0; sec < SECTOR_COUNT; sec++) {
+      if (wideSectors[sec].length > 0) {
+        const wg = new THREE.BufferGeometry();
+        wg.setAttribute('position', new THREE.Float32BufferAttribute(wideSectors[sec], 3));
+        wg.computeBoundingSphere();
+        const wl = new THREE.LineSegments(wg, this.arrowWideMat);
+        wl.renderOrder = 48;
+        this.arrowWideGroup.add(wl);
+      }
+      if (stdSectors[sec].length > 0) {
+        const sg = new THREE.BufferGeometry();
+        sg.setAttribute('position', new THREE.Float32BufferAttribute(stdSectors[sec], 3));
+        sg.computeBoundingSphere();
+        const sl = new THREE.LineSegments(sg, this.arrowStdMat);
+        sl.renderOrder = 48;
+        this.arrowStdGroup.add(sl);
+      }
+    }
+    this.scene.add(this.arrowWideGroup, this.arrowStdGroup);
   }
 
   private buildRibbonGeometry<T extends { x: number; y: number; z: number }>(
@@ -1525,6 +1629,7 @@ export class Vector3DScene {
     }
     this.lastRouteRef = activeRoute;
     this.lastRouteBucket = bucket;
+    this.sceneDirty = true;
 
     for (let i = this.routeGroup.children.length - 1; i >= 0; i--) {
       const obj = this.routeGroup.children[i] as THREE.Mesh | THREE.LineSegments;
@@ -1705,34 +1810,82 @@ export class Vector3DScene {
     const { width, height, zoom } = opts.camInput;
     if (width <= 0 || height <= 0) return;
 
+    this.setTheme(opts.theme);
+    this.syncActiveRoute(opts.activeRoute, opts.traveledDistanceM);
+
+    const c = opts.camInput;
+    const lc = this.lastCamSig;
+    const camChanged =
+      c.width !== lc.width ||
+      c.height !== lc.height ||
+      c.camX !== lc.camX ||
+      c.camY !== lc.camY ||
+      c.camZ !== lc.camZ ||
+      c.zoom !== lc.zoom ||
+      c.rotationRad !== lc.rotationRad ||
+      c.tiltT !== lc.tiltT ||
+      c.followCar !== lc.followCar ||
+      c.headingUp !== lc.headingUp ||
+      c.hasActiveRoute !== lc.hasActiveRoute;
+
+    if (
+      !this.sceneDirty &&
+      !camChanged &&
+      opts.showShortcuts === this.lastShowShortcuts &&
+      opts.showTrafficLanes === this.lastShowTrafficLanes &&
+      opts.showBuildings === this.lastShowBuildings
+    ) {
+      return;
+    }
+
     if (width !== this.lastW || height !== this.lastH) {
       this.lastW = width;
       this.lastH = height;
       this.renderer.setSize(width, height, false);
     }
 
-    this.setTheme(opts.theme);
-    this.syncCamera(opts.camInput);
+    if (camChanged) {
+      this.syncCamera(opts.camInput);
+      lc.width = c.width;
+      lc.height = c.height;
+      lc.camX = c.camX;
+      lc.camY = c.camY;
+      lc.camZ = c.camZ;
+      lc.zoom = c.zoom;
+      lc.rotationRad = c.rotationRad;
+      lc.tiltT = c.tiltT;
+      lc.followCar = c.followCar;
+      lc.headingUp = c.headingUp;
+      lc.hasActiveRoute = c.hasActiveRoute;
+    }
 
     // Layer & zoom LOD visibility
     const showShortcuts = opts.showShortcuts && zoom >= 0.13;
     for (let i = 0; i < this.shortcutMeshes.length; i++) {
       this.shortcutMeshes[i].visible = showShortcuts;
     }
-    if (this.shortcutCurb) this.shortcutCurb.visible = showShortcuts;
+    for (let i = 0; i < this.shortcutCurbs.length; i++) {
+      this.shortcutCurbs[i].visible = showShortcuts;
+    }
 
     const showStreets = zoom >= 0.08;
     for (let i = 0; i < this.streetMeshes.length; i++) {
       this.streetMeshes[i].visible = showStreets;
     }
-    if (this.streetCurb) this.streetCurb.visible = showStreets;
+    for (let i = 0; i < this.streetCurbs.length; i++) {
+      this.streetCurbs[i].visible = showStreets;
+    }
 
     this.railLine.visible = zoom >= 0.14;
     this.buildingsGroup.visible = opts.showBuildings && zoom >= 0.09;
-    this.arrowWideLines.visible = opts.showTrafficLanes && zoom >= 0.22;
-    this.arrowStdLines.visible = opts.showTrafficLanes && zoom >= 0.28;
+    this.arrowWideGroup.visible = opts.showTrafficLanes && zoom >= 0.22;
+    this.arrowStdGroup.visible = opts.showTrafficLanes && zoom >= 0.28;
 
-    this.syncActiveRoute(opts.activeRoute, opts.traveledDistanceM);
+    this.lastShowShortcuts = opts.showShortcuts;
+    this.lastShowTrafficLanes = opts.showTrafficLanes;
+    this.lastShowBuildings = opts.showBuildings;
+    this.sceneDirty = false;
+
     this.renderer.render(this.scene, this.camera);
   }
 

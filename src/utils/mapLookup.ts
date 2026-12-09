@@ -24,7 +24,23 @@ interface SpatialSectionEntry {
   streetRef: number;
 }
 
-const spatialGrid = new Map<string, SpatialSectionEntry[]>();
+const packLookupGridKey = (gx: number, gz: number) => ((gx + 2048) << 12) | (gz + 2048);
+const spatialGrid = new Map<number, SpatialSectionEntry[]>();
+
+const DISTRICT_AABBS = DISTRICTS.map((d) => {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (let i = 0; i < d.polygon.length; i++) {
+    const [px, pz] = d.polygon[i];
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (pz < minZ) minZ = pz;
+    if (pz > maxZ) maxZ = pz;
+  }
+  return { id: d.id, minX, maxX, minZ, maxZ, polygon: d.polygon };
+});
 
 export function interpolateRoadQuadY(quadIdx: number, px: number, pz: number): number {
   const cOff = quadIdx * 5;
@@ -77,7 +93,7 @@ export function interpolateRoadQuadY(quadIdx: number, px: number, pz: number): n
     const isTunnel = Boolean((meta >> 9) & 1);
     const streetRef = ROAD_SECTION_DATA[o + 10];
 
-    const key = `${Math.floor(cx / CELL_SIZE)},${Math.floor(cz / CELL_SIZE)}`;
+    const key = packLookupGridKey(Math.floor(cx / CELL_SIZE), Math.floor(cz / CELL_SIZE));
     let bucket = spatialGrid.get(key);
     if (!bucket) {
       bucket = [];
@@ -142,7 +158,9 @@ export function distanceToRoadQuad(px: number, pz: number, quadIdx: number): num
 }
 
 export function resolveDistrictAt(x: number, z: number): DistrictId {
-  for (const d of DISTRICTS) {
+  for (let dIdx = 0; dIdx < DISTRICT_AABBS.length; dIdx++) {
+    const d = DISTRICT_AABBS[dIdx];
+    if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) continue;
     const poly = d.polygon;
     let inside = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -203,7 +221,7 @@ function findBestInRadius(
 
   for (let dx = -radius; dx <= radius; dx++) {
     for (let dz = -radius; dz <= radius; dz++) {
-      const list = spatialGrid.get(`${gx + dx},${gz + dz}`);
+      const list = spatialGrid.get(packLookupGridKey(gx + dx, gz + dz));
       if (!list) continue;
       for (let k = 0; k < list.length; k++) {
         const entry = list[k];
@@ -212,7 +230,9 @@ function findBestInRadius(
         if (quadDist <= 22) {
           nearStackYs.push(interpY);
         }
-        const centroidDist = Math.hypot(entry.cx - x, entry.cz - z);
+        const cdx = entry.cx - x;
+        const cdz = entry.cz - z;
+        const centroidDist = Math.sqrt(cdx * cdx + cdz * cdz);
         const dy = typeof y === 'number' ? Math.abs(interpY - y) * 9.0 : 0;
         const score = quadDist + dy + centroidDist * 0.04;
         if (score < bestScore) {

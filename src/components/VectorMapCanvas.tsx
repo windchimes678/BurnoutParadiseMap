@@ -23,6 +23,8 @@ import {
   PARADISE_POIS,
   POI_CATEGORY_META,
   SMASH_GATE_COORDS,
+  SUPER_JUMP_COORDS,
+  SUPER_JUMP_NAMES,
 } from '../data/paradisePOIs';
 import {
   ROAD_LABEL_ANCHORS,
@@ -37,6 +39,7 @@ import {
   DriveTheme,
   MapLayerVisibility,
   MapPOI,
+  POICategory,
   RemotePlayerTelemetry,
   RoadClass,
   RoadLookupResult,
@@ -253,7 +256,8 @@ const QUAD_TUNNEL = new Uint8Array(ROAD_SECTION_COUNT);
 const QUAD_SEAM = new Uint8Array(ROAD_SECTION_COUNT);
 const QUAD_IS_BRIDGE = new Uint8Array(ROAD_SECTION_COUNT);
 const QUAD_CELL_SIZE = 180;
-const QUAD_GRID = new Map<string, number[]>();
+const packCanvasGridKey = (gx: number, gz: number) => ((gx + 2048) << 12) | (gz + 2048);
+const QUAD_GRID = new Map<number, number[]>();
 
 (function bakeRoadPolygonsAnd3DGrid() {
   for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
@@ -319,7 +323,7 @@ const QUAD_GRID = new Map<string, number[]>();
     const clearance = avgY - groundY;
     QUAD_IS_BRIDGE[i] = !isTunnel && (clearance > 3.5 || (layer > 0 && clearance > 1.8)) ? 1 : 0;
 
-    const key = `${Math.floor(cx / QUAD_CELL_SIZE)},${Math.floor(cz / QUAD_CELL_SIZE)}`;
+    const key = packCanvasGridKey(Math.floor(cx / QUAD_CELL_SIZE), Math.floor(cz / QUAD_CELL_SIZE));
     let bucket = QUAD_GRID.get(key);
     if (!bucket) {
       bucket = [];
@@ -341,13 +345,13 @@ interface UrbanBuilding3D {
 }
 
 const URBAN_CELL_SIZE = 220;
-const URBAN_GRID = new Map<string, UrbanBuilding3D[]>();
+const URBAN_GRID = new Map<number, UrbanBuilding3D[]>();
 
 (function bakeUrbanBuildings3D() {
   const addBldg = (bx: number, bz: number, bw: number, bh: number, yBase: number, height: number) => {
     const cx = bx + bw * 0.5;
     const cz = bz + bh * 0.5;
-    const key = `${Math.floor(cx / URBAN_CELL_SIZE)},${Math.floor(cz / URBAN_CELL_SIZE)}`;
+    const key = packCanvasGridKey(Math.floor(cx / URBAN_CELL_SIZE), Math.floor(cz / URBAN_CELL_SIZE));
     let list = URBAN_GRID.get(key);
     if (!list) {
       list = [];
@@ -731,26 +735,217 @@ function lerpAngleDeg(a: number, b: number, t: number): number {
   return (a + diff * t + 360) % 360;
 }
 
-interface ScreenRect {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
+class ScreenRectBuffer {
+  private data = new Float32Array(512);
+  private count = 0;
+
+  reset() {
+    this.count = 0;
+  }
+
+  tryPlace(x1: number, y1: number, x2: number, y2: number): boolean {
+    const n = this.count * 4;
+    const d = this.data;
+    for (let i = 0; i < n; i += 4) {
+      if (x1 < d[i + 2] && x2 > d[i] && y1 < d[i + 3] && y2 > d[i + 1]) {
+        return false;
+      }
+    }
+    if (n + 4 > d.length) {
+      const next = new Float32Array(d.length * 2);
+      next.set(d);
+      this.data = next;
+    }
+    d[n] = x1;
+    d[n + 1] = y1;
+    d[n + 2] = x2;
+    d[n + 3] = y2;
+    this.count++;
+    return true;
+  }
 }
 
-function overlapsAny(rects: ScreenRect[], candidate: ScreenRect): boolean {
-  for (let i = 0; i < rects.length; i++) {
-    const r = rects[i];
-    if (
-      candidate.x1 < r.x2 &&
-      candidate.x2 > r.x1 &&
-      candidate.y1 < r.y2 &&
-      candidate.y2 > r.y1
-    ) {
-      return true;
+const SHARED_PLACED_LABELS = new ScreenRectBuffer();
+
+const HEX_COS = new Float32Array(6);
+const HEX_SIN = new Float32Array(6);
+for (let k = 0; k < 6; k++) {
+  const ang = (Math.PI / 3) * k - Math.PI / 6;
+  HEX_COS[k] = Math.cos(ang);
+  HEX_SIN[k] = Math.sin(ang);
+}
+
+const POI_GLYPH: Record<POICategory, string> = {
+  gas_station: 'G',
+  repair_shop: 'R',
+  paint_shop: 'P',
+  junkyard: 'J',
+  car_park: 'P',
+  landmark: '★',
+};
+
+const SHADOW_SPRITE_CACHE = new Map<string, HTMLCanvasElement>();
+function getRadialShadowSprite(rgbaEdge: string): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  let c = SHADOW_SPRITE_CACHE.get(rgbaEdge);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const gCtx = c.getContext('2d');
+  if (!gCtx) return null;
+  const grad = gCtx.createRadialGradient(32, 32, 10, 32, 32, 31);
+  grad.addColorStop(0, rgbaEdge);
+  grad.addColorStop(0.55, rgbaEdge);
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  gCtx.fillStyle = grad;
+  gCtx.fillRect(0, 0, 64, 64);
+  SHADOW_SPRITE_CACHE.set(rgbaEdge, c);
+  return c;
+}
+
+const SORTED_3D_POIS_BUF: Array<{
+  poi: MapPOI;
+  basePt: NonNullable<ReturnType<typeof projectPoint3D>>;
+  headPt: NonNullable<ReturnType<typeof projectPoint3D>>;
+}> = [];
+
+type HoveredMapTarget = {
+  kind: 'compass' | 'car_edge' | 'player' | 'poi' | 'collectible';
+  label: string;
+  sub?: string;
+  markerSx: number;
+  markerSy: number;
+};
+
+function resolveHoveredMapTarget(
+  sx: number,
+  sy: number,
+  width: number,
+  rotRad: number,
+  scX: number,
+  scZ: number,
+  unit: SpeedUnit,
+  followCar: boolean,
+  headingUp: boolean,
+  showPois: boolean,
+  showCollectibles: boolean,
+  carEdgeHit: { sx: number; sy: number } | null,
+  hitCache: {
+    players: Array<{ player: RemotePlayerTelemetry; sx: number; sy: number }>;
+    pois: Array<{ poi: MapPOI; sx: number; sy: number }>;
+    collectibles: Array<{ x: number; y: number; z: number; sx: number; sy: number; label: string }>;
+  }
+): HoveredMapTarget | null {
+  const isHeadingMode = followCar && headingUp;
+  const { x: compassX, y: compassY } = getCompassPosition(width);
+  const cdx = sx - compassX;
+  const cdy = sy - compassY;
+  if (cdx * cdx + cdy * cdy <= 24 * 24) {
+    return {
+      kind: 'compass',
+      label:
+        !followCar && Math.abs(rotRad) > 0.03
+          ? 'Reset North-Up'
+          : isHeadingMode
+            ? 'Switch to North-Up'
+            : 'Switch to Heading-Up',
+      markerSx: compassX,
+      markerSy: compassY,
+    };
+  }
+
+  if (carEdgeHit) {
+    const edx = sx - carEdgeHit.sx;
+    const edy = sy - carEdgeHit.sy;
+    if (edx * edx + edy * edy <= 24 * 24) {
+      return {
+        kind: 'car_edge',
+        label: 'Back to GPS Marker',
+        markerSx: carEdgeHit.sx,
+        markerSy: carEdgeHit.sy,
+      };
     }
   }
-  return false;
+
+  if (hitCache.players.length > 0) {
+    let bestDistSq = 24 * 24;
+    let bestPlayer: { player: RemotePlayerTelemetry; sx: number; sy: number } | null = null;
+    for (let i = 0; i < hitCache.players.length; i++) {
+      const entry = hitCache.players[i];
+      const dx = entry.sx - sx;
+      const dy = entry.sy - sy;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestPlayer = entry;
+      }
+    }
+    if (bestPlayer) {
+      const vName = lookupVehicleById(bestPlayer.player.vehicleId)?.name;
+      const pName = bestPlayer.player.name || vName || `Rival ${bestPlayer.player.slot + 1}`;
+      return {
+        kind: 'player',
+        label: pName,
+        sub: formatMapDistance(Math.hypot(bestPlayer.player.x - scX, bestPlayer.player.z - scZ), unit),
+        markerSx: bestPlayer.sx,
+        markerSy: bestPlayer.sy,
+      };
+    }
+  }
+
+  if (showPois && hitCache.pois.length > 0) {
+    let bestDistSq = 22 * 22;
+    let bestPoi: { poi: MapPOI; sx: number; sy: number } | null = null;
+    for (let i = 0; i < hitCache.pois.length; i++) {
+      const entry = hitCache.pois[i];
+      const dx = entry.sx - sx;
+      const dy = entry.sy - sy;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestPoi = entry;
+      }
+    }
+    if (bestPoi) {
+      return {
+        kind: 'poi',
+        label: bestPoi.poi.name,
+        sub: `${POI_CATEGORY_META[bestPoi.poi.type].label} · ${formatMapDistance(
+          Math.hypot(bestPoi.poi.x - scX, bestPoi.poi.z - scZ),
+          unit
+        )}`,
+        markerSx: bestPoi.sx,
+        markerSy: bestPoi.sy,
+      };
+    }
+  }
+
+  if (showCollectibles && hitCache.collectibles.length > 0) {
+    let bestDistSq = 16 * 16;
+    let bestCol: { x: number; y: number; z: number; sx: number; sy: number; label: string } | null = null;
+    for (let i = 0; i < hitCache.collectibles.length; i++) {
+      const entry = hitCache.collectibles[i];
+      const dx = entry.sx - sx;
+      const dy = entry.sy - sy;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestCol = entry;
+      }
+    }
+    if (bestCol) {
+      return {
+        kind: 'collectible',
+        label: bestCol.label,
+        sub: formatMapDistance(Math.hypot(bestCol.x - scX, bestCol.z - scZ), unit),
+        markerSx: bestCol.sx,
+        markerSy: bestCol.sy,
+      };
+    }
+  }
+
+  return null;
 }
 
 function formatMapDistance(meters: number, unit: SpeedUnit): string {
@@ -882,6 +1077,30 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     elevatedQuads: [],
   });
 
+  const prefersReducedMotionRef = useRef(false);
+  const viewportRef = useRef({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1024,
+    h: typeof window !== 'undefined' ? window.innerHeight : 768,
+    dpr: 1,
+    left: 0,
+    top: 0,
+  });
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!mq) return;
+    prefersReducedMotionRef.current = mq.matches;
+    const onChange = (ev: MediaQueryListEvent) => {
+      prefersReducedMotionRef.current = ev.matches;
+    };
+    if (mq.addEventListener) {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
   useEffect(() => {
     scheduleRenderRef.current();
   }, [
@@ -918,10 +1137,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     const factor = zoomSignal.delta > 0 ? 1.38 : 0.72;
     const baseZoom = zoomAnimRef.current?.targetZoom ?? camRef.current.zoom;
     const nextZoom = Math.max(0.05, Math.min(2.8, baseZoom * factor));
-    const prefersReducedMotion = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
-    if (prefersReducedMotion) {
+    if (prefersReducedMotionRef.current) {
       zoomAnimRef.current = null;
       camRef.current.zoom = nextZoom;
     } else {
@@ -954,9 +1170,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     zoomAnimRef.current = null;
     panVelRef.current.vx = 0;
     panVelRef.current.vz = 0;
-    const canvas = canvasRef.current;
-    const w = canvas?.clientWidth || window.innerWidth;
-    const h = canvas?.clientHeight || window.innerHeight;
+    const w = viewportRef.current.w || window.innerWidth;
+    const h = viewportRef.current.h || window.innerHeight;
     const fitZoom = Math.min(w / 8600, h / 8000);
     flyTargetRef.current = {
       x: -550,
@@ -985,9 +1200,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     zoomAnimRef.current = null;
     panVelRef.current.vx = 0;
     panVelRef.current.vz = 0;
-    const canvas = canvasRef.current;
-    const w = canvas?.clientWidth || window.innerWidth;
-    const h = canvas?.clientHeight || window.innerHeight;
+    const w = viewportRef.current.w || window.innerWidth;
+    const h = viewportRef.current.h || window.innerHeight;
     const spanX = Math.max(260, fitBoundsSignal.maxX - fitBoundsSignal.minX);
     const spanZ = Math.max(260, fitBoundsSignal.maxZ - fitBoundsSignal.minZ);
     const padFactor = w < 640 ? 0.56 : 0.66;
@@ -1051,6 +1265,20 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     lastTap: null,
   });
 
+  const routeSplitCacheRef = useRef<{
+    route: ComputedRoute | null;
+    splitBucket: number;
+    useWebGL3D: boolean;
+    traveled: Array<{ x: number; y: number; z: number; layer: number; isTunnel: boolean }>;
+    remaining: Array<{ x: number; y: number; z: number; layer: number; isTunnel: boolean }>;
+  }>({
+    route: null,
+    splitBucket: -1,
+    useWebGL3D: false,
+    traveled: [],
+    remaining: [],
+  });
+
   useEffect(() => {
     if (!view25D || glSceneRef.current) return;
     const glCanvas = glCanvasRef.current;
@@ -1089,10 +1317,16 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     let softwareTimerId = 0;
     let disposed = false;
 
-    const resize = () => {
+    const syncViewportSize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(1, canvas.clientWidth);
-      const h = Math.max(1, canvas.clientHeight);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width) || canvas.clientWidth);
+      const h = Math.max(1, Math.round(rect.height) || canvas.clientHeight);
+      viewportRef.current.w = w;
+      viewportRef.current.h = h;
+      viewportRef.current.dpr = dpr;
+      viewportRef.current.left = rect.left;
+      viewportRef.current.top = rect.top;
       const targetW = Math.round(w * dpr);
       const targetH = Math.round(h * dpr);
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -1111,23 +1345,27 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     scheduleRenderRef.current = scheduleRender;
 
     const onResize = () => {
-      resize();
+      syncViewportSize();
       scheduleRender();
     };
 
-    resize();
+    syncViewportSize();
     window.addEventListener('resize', onResize);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    resizeObserver?.observe(canvas);
 
     const render = () => {
-      resize();
+      const vp = viewportRef.current;
+      if (vp.w <= 0 || vp.h <= 0) {
+        syncViewportSize();
+      }
       const s = stateRef.current;
       const isDark = s.theme === 'dark';
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = Math.max(1, canvas.clientWidth || Math.round(canvas.width / dpr));
-      const height = Math.max(1, canvas.clientHeight || Math.round(canvas.height / dpr));
-      const prefersReducedMotion = Boolean(
-        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      );
+      const dpr = vp.dpr;
+      const width = vp.w;
+      const height = vp.h;
+      const prefersReducedMotion = prefersReducedMotionRef.current;
 
       let stillMoving = Boolean(s.frame.inGame && !prefersReducedMotion) ||
         gestureRef.current.activePointers.size > 0;
@@ -1195,8 +1433,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       // Smooth animated zoom (wheel / +/- button ticks)
       if (zoomAnimRef.current && gestureRef.current.activePointers.size === 0) {
         const za = zoomAnimRef.current;
-        const nextZ = cam.zoom + (za.targetZoom - cam.zoom) * 0.28;
-        const done = Math.abs(za.targetZoom - nextZ) < 0.0008;
+        const nextZ = cam.zoom + (za.targetZoom - cam.zoom) * 0.34;
+        const done = Math.abs(za.targetZoom - nextZ) < 0.0006;
         const appliedZ = done ? za.targetZoom : nextZ;
 
         if (!s.followCar && za.useAnchor) {
@@ -1402,7 +1640,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         glCanvasRef.current.style.visibility = useWebGL3D ? 'visible' : 'hidden';
       }
 
-      // Pre-split active route into traveled vs remaining ahead (skip traveledPts in Three.js 3D mode)
+      // Pre-split active route into traveled vs remaining ahead (memoized at 0.5m steps)
       interface RouteRenderPt {
         x: number;
         y: number;
@@ -1410,77 +1648,95 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         layer: number;
         isTunnel: boolean;
       }
-      const traveledPts: RouteRenderPt[] = [];
-      const remainingPts: RouteRenderPt[] = [];
-      if (s.activeRoute && s.activeRoute.points.length >= 2) {
-        const pts = s.activeRoute.points;
-        const splitAt = Math.max(0, s.traveledDistanceM || 0);
-        if (splitAt <= 0.5) {
-          for (let i = 0; i < pts.length; i++) {
-            remainingPts.push({
-              x: pts[i].x,
-              y: pts[i].y,
-              z: pts[i].z,
-              layer: pts[i].layer ?? 0,
-              isTunnel: Boolean(pts[i].isTunnel),
-            });
-          }
-        } else {
-          let accumDist = 0;
-          let splitDone = false;
-          if (!useWebGL3D) {
-            traveledPts.push({
-              x: pts[0].x,
-              y: pts[0].y,
-              z: pts[0].z,
-              layer: pts[0].layer ?? 0,
-              isTunnel: Boolean(pts[0].isTunnel),
-            });
-          }
-          for (let i = 0; i < pts.length - 1; i++) {
-            const a = pts[i];
-            const b = pts[i + 1];
-            const segLen = Math.hypot(b.x - a.x, b.z - a.z);
-            const bPt: RouteRenderPt = {
-              x: b.x,
-              y: b.y,
-              z: b.z,
-              layer: b.layer ?? 0,
-              isTunnel: Boolean(b.isTunnel),
-            };
-            if (!splitDone) {
-              if (accumDist + segLen >= splitAt && segLen > 1e-4) {
-                const t = Math.max(0, Math.min(1, (splitAt - accumDist) / segLen));
-                const splitPt: RouteRenderPt = {
-                  x: a.x + (b.x - a.x) * t,
-                  y: a.y + (b.y - a.y) * t,
-                  z: a.z + (b.z - a.z) * t,
-                  layer: t > 0.5 ? b.layer ?? 0 : a.layer ?? 0,
-                  isTunnel: Boolean(t > 0.5 ? b.isTunnel : a.isTunnel),
-                };
-                if (!useWebGL3D) traveledPts.push(splitPt);
-                remainingPts.push(splitPt);
-                remainingPts.push(bPt);
-                splitDone = true;
-              } else if (!useWebGL3D) {
-                traveledPts.push(bPt);
-              }
-            } else {
-              remainingPts.push(bPt);
+      const splitAtRaw = Math.max(0, s.traveledDistanceM || 0);
+      const splitBucket = Math.round(splitAtRaw * 2);
+      const rCache = routeSplitCacheRef.current;
+      let traveledPts: RouteRenderPt[];
+      let remainingPts: RouteRenderPt[];
+      if (
+        rCache.route === s.activeRoute &&
+        rCache.splitBucket === splitBucket &&
+        rCache.useWebGL3D === useWebGL3D
+      ) {
+        traveledPts = rCache.traveled;
+        remainingPts = rCache.remaining;
+      } else {
+        traveledPts = [];
+        remainingPts = [];
+        if (s.activeRoute && s.activeRoute.points.length >= 2) {
+          const pts = s.activeRoute.points;
+          if (splitAtRaw <= 0.5) {
+            for (let i = 0; i < pts.length; i++) {
+              remainingPts.push({
+                x: pts[i].x,
+                y: pts[i].y,
+                z: pts[i].z,
+                layer: pts[i].layer ?? 0,
+                isTunnel: Boolean(pts[i].isTunnel),
+              });
             }
-            accumDist += segLen;
-          }
-          if (!splitDone && pts.length > 0) {
-            const last = pts[pts.length - 1];
-            remainingPts.push({
-              x: last.x,
-              y: last.y,
-              z: last.z,
-              layer: last.layer ?? 0,
-              isTunnel: Boolean(last.isTunnel),
-            });
+          } else {
+            let accumDist = 0;
+            let splitDone = false;
+            if (!useWebGL3D) {
+              traveledPts.push({
+                x: pts[0].x,
+                y: pts[0].y,
+                z: pts[0].z,
+                layer: pts[0].layer ?? 0,
+                isTunnel: Boolean(pts[0].isTunnel),
+              });
+            }
+            for (let i = 0; i < pts.length - 1; i++) {
+              const a = pts[i];
+              const b = pts[i + 1];
+              const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+              const bPt: RouteRenderPt = {
+                x: b.x,
+                y: b.y,
+                z: b.z,
+                layer: b.layer ?? 0,
+                isTunnel: Boolean(b.isTunnel),
+              };
+              if (!splitDone) {
+                if (accumDist + segLen >= splitAtRaw && segLen > 1e-4) {
+                  const t = Math.max(0, Math.min(1, (splitAtRaw - accumDist) / segLen));
+                  const splitPt: RouteRenderPt = {
+                    x: a.x + (b.x - a.x) * t,
+                    y: a.y + (b.y - a.y) * t,
+                    z: a.z + (b.z - a.z) * t,
+                    layer: t > 0.5 ? b.layer ?? 0 : a.layer ?? 0,
+                    isTunnel: Boolean(t > 0.5 ? b.isTunnel : a.isTunnel),
+                  };
+                  if (!useWebGL3D) traveledPts.push(splitPt);
+                  remainingPts.push(splitPt);
+                  remainingPts.push(bPt);
+                  splitDone = true;
+                } else if (!useWebGL3D) {
+                  traveledPts.push(bPt);
+                }
+              } else {
+                remainingPts.push(bPt);
+              }
+              accumDist += segLen;
+            }
+            if (!splitDone && pts.length > 0) {
+              const last = pts[pts.length - 1];
+              remainingPts.push({
+                x: last.x,
+                y: last.y,
+                z: last.z,
+                layer: last.layer ?? 0,
+                isTunnel: Boolean(last.isTunnel),
+              });
+            }
           }
         }
+        rCache.route = s.activeRoute;
+        rCache.splitBucket = splitBucket;
+        rCache.useWebGL3D = useWebGL3D;
+        rCache.traveled = traveledPts;
+        rCache.remaining = remainingPts;
       }
 
       const palette = isDark
@@ -1502,7 +1758,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           };
 
       const invZ = 1 / cam.zoom;
-      const placedLabels: ScreenRect[] = [];
+      const placedLabels = SHARED_PLACED_LABELS;
+      placedLabels.reset();
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -2077,26 +2334,28 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           ctx.restore();
         }
 
-        // 8. Collectibles (Smash Gates & Billboards separated)
-        if ((s.layers.smashGates || s.layers.billboards) && cam.zoom >= 0.11) {
+        // 8. Collectibles (Smash Gates, Billboards & Super Jumps)
+        if ((s.layers.smashGates || s.layers.billboards || s.layers.superJumps) && cam.zoom >= 0.08) {
+          const halfW = width * 0.5;
           const sr = Math.max(3.2, 4.2 * invZ);
           ctx.strokeStyle = isDark ? '#111827' : '#FFFFFF';
           ctx.lineWidth = 1.1 * invZ;
 
-          if (s.layers.smashGates) {
+          if (s.layers.smashGates && cam.zoom >= 0.11) {
             ctx.fillStyle = isDark ? '#FBBF24' : '#F59E0B';
             ctx.beginPath();
             for (let i = 0; i < SMASH_GATE_COORDS.length; i += 3) {
               const sx = SMASH_GATE_COORDS[i];
               const sz = SMASH_GATE_COORDS[i + 2];
               if (sx < viewMinX || sx > viewMaxX || sz < viewMinZ || sz > viewMaxZ) continue;
-              const scr = worldToScreen2D(sx, sz);
+              const dx = (sx - cam.x) * cam.zoom;
+              const dz = (sz - cam.z) * cam.zoom;
               hitCache.collectibles.push({
                 x: sx,
                 y: SMASH_GATE_COORDS[i + 1],
                 z: sz,
-                sx: scr.sx,
-                sy: scr.sy,
+                sx: halfW + dx * cosR - dz * sinR,
+                sy: centerYOffset + dx * sinR + dz * cosR,
                 label: `Smash Gate #${i / 3 + 1}`,
               });
               ctx.moveTo(sx, sz - sr);
@@ -2109,7 +2368,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             ctx.stroke();
           }
 
-          if (s.layers.billboards) {
+          if (s.layers.billboards && cam.zoom >= 0.11) {
             const br = sr * 0.9;
             ctx.fillStyle = isDark ? '#F87171' : '#DC2626';
             ctx.beginPath();
@@ -2117,16 +2376,46 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
               const bx = BILLBOARD_COORDS[i];
               const bz = BILLBOARD_COORDS[i + 2];
               if (bx < viewMinX || bx > viewMaxX || bz < viewMinZ || bz > viewMaxZ) continue;
-              const scr = worldToScreen2D(bx, bz);
+              const dx = (bx - cam.x) * cam.zoom;
+              const dz = (bz - cam.z) * cam.zoom;
               hitCache.collectibles.push({
                 x: bx,
                 y: BILLBOARD_COORDS[i + 1],
                 z: bz,
-                sx: scr.sx,
-                sy: scr.sy,
+                sx: halfW + dx * cosR - dz * sinR,
+                sy: centerYOffset + dx * sinR + dz * cosR,
                 label: `Burnout Billboard #${i / 3 + 1}`,
               });
               ctx.rect(bx - br, bz - br, br * 2, br * 2);
+            }
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          if (s.layers.superJumps) {
+            const jr = Math.max(4.4, 5.4 * invZ);
+            ctx.fillStyle = isDark ? '#22D3EE' : '#0891B2';
+            ctx.lineWidth = 1.35 * invZ;
+            ctx.beginPath();
+            for (let i = 0; i < SUPER_JUMP_COORDS.length; i += 3) {
+              const jx = SUPER_JUMP_COORDS[i];
+              const jz = SUPER_JUMP_COORDS[i + 2];
+              if (jx < viewMinX || jx > viewMaxX || jz < viewMinZ || jz > viewMaxZ) continue;
+              const dx = (jx - cam.x) * cam.zoom;
+              const dz = (jz - cam.z) * cam.zoom;
+              const idx = i / 3;
+              hitCache.collectibles.push({
+                x: jx,
+                y: SUPER_JUMP_COORDS[i + 1],
+                z: jz,
+                sx: halfW + dx * cosR - dz * sinR,
+                sy: centerYOffset + dx * sinR + dz * cosR,
+                label: `Super Jump #${idx + 1} · ${SUPER_JUMP_NAMES[idx]}`,
+              });
+              ctx.moveTo(jx - sinR * jr * 1.15, jz - cosR * jr * 1.15);
+              ctx.lineTo(jx + cosR * jr + sinR * jr * 0.78, jz - sinR * jr + cosR * jr * 0.78);
+              ctx.lineTo(jx - cosR * jr + sinR * jr * 0.78, jz + sinR * jr + cosR * jr * 0.78);
+              ctx.closePath();
             }
             ctx.fill();
             ctx.stroke();
@@ -2141,9 +2430,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         for (const sh of HIGHWAY_SHIELDS) {
           if (sh.x < viewMinX || sh.x > viewMaxX || sh.z < viewMinZ || sh.z > viewMaxZ) continue;
           const scr = worldToScreen2D(sh.x, sh.z);
-          const rect: ScreenRect = { x1: scr.sx - 20, y1: scr.sy - 10, x2: scr.sx + 20, y2: scr.sy + 10 };
-          if (overlapsAny(placedLabels, rect)) continue;
-          placedLabels.push(rect);
+          if (!placedLabels.tryPlace(scr.sx - 20, scr.sy - 10, scr.sx + 20, scr.sy + 10)) continue;
 
           ctx.save();
           ctx.translate(sh.x, sh.z);
@@ -2173,9 +2460,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             }
             const { sx, sy } = worldToScreen2D(anchor.x, anchor.z);
             const halfW = anchor.name.length * 3.4 + 10;
-            const rect: ScreenRect = { x1: sx - halfW, y1: sy - 9, x2: sx + halfW, y2: sy + 9 };
-            if (overlapsAny(placedLabels, rect)) continue;
-            placedLabels.push(rect);
+            if (!placedLabels.tryPlace(sx - halfW, sy - 9, sx + halfW, sy + 9)) continue;
 
             ctx.save();
             ctx.translate(anchor.x, anchor.z);
@@ -2201,9 +2486,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             }
             const scr = worldToScreen2D(d.labelX, d.labelZ);
             const halfW = d.name.length * 3.8 + 8;
-            const rect: ScreenRect = { x1: scr.sx - halfW, y1: scr.sy - 9, x2: scr.sx + halfW, y2: scr.sy + 9 };
-            if (overlapsAny(placedLabels, rect)) continue;
-            placedLabels.push(rect);
+            if (!placedLabels.tryPlace(scr.sx - halfW, scr.sy - 9, scr.sx + halfW, scr.sy + 9)) continue;
             ctx.save();
             ctx.translate(d.labelX, d.labelZ);
             ctx.rotate(-cam.rotationRad);
@@ -2240,9 +2523,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
               ctx.roundRect(-w / 2, -w / 2, w, w, baseR * 0.25);
             } else if (poi.type === 'junkyard') {
               for (let k = 0; k < 6; k++) {
-                const ang = (Math.PI / 3) * k - Math.PI / 6;
-                const px = Math.cos(ang) * baseR;
-                const py = Math.sin(ang) * baseR;
+                const px = HEX_COS[k] * baseR;
+                const py = HEX_SIN[k] * baseR;
                 if (k === 0) ctx.moveTo(px, py);
                 else ctx.lineTo(px, py);
               }
@@ -2258,19 +2540,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             ctx.stroke();
 
             const glyph =
-              poi.type === 'gas_station'
-                ? 'G'
-                : poi.type === 'repair_shop'
-                  ? 'R'
-                  : poi.type === 'paint_shop'
-                    ? 'P'
-                    : poi.type === 'junkyard'
-                      ? 'J'
-                      : poi.type === 'car_park'
-                        ? 'P'
-                        : poi.isRaceFinish
-                          ? '⚑'
-                          : '★';
+              poi.type === 'landmark' && poi.isRaceFinish ? '⚑' : POI_GLYPH[poi.type];
             ctx.fillStyle = isDark ? '#16181C' : '#FFFFFF';
             ctx.font = `700 ${baseR * 1.0}px "Plus Jakarta Sans", sans-serif`;
             ctx.textAlign = 'center';
@@ -2284,14 +2554,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             if (wantsLabel) {
               const halfW = poi.name.length * 3.2 + 8;
               const labelY = scr.sy + baseR * cam.zoom + 10;
-              const rect: ScreenRect = {
-                x1: scr.sx - halfW,
-                y1: labelY - 8,
-                x2: scr.sx + halfW,
-                y2: labelY + 8,
-              };
-              if (!overlapsAny(placedLabels, rect)) {
-                placedLabels.push(rect);
+              if (placedLabels.tryPlace(scr.sx - halfW, labelY - 8, scr.sx + halfW, labelY + 8)) {
                 ctx.font = `600 ${10.5 * invZ}px "Plus Jakarta Sans", sans-serif`;
                 ctx.lineWidth = 3 * invZ;
                 ctx.strokeStyle = isDark ? 'rgba(30,35,43,0.95)' : 'rgba(244,245,246,0.95)';
@@ -2472,14 +2735,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
               `Rival ${rp.slot + 1}`;
             const halfW = Math.min(72, tag.length * 3.1 + 8);
             const labelY = scr.sy + pr * cam.zoom + 11;
-            const labelRect: ScreenRect = {
-              x1: scr.sx - halfW,
-              y1: labelY - 7,
-              x2: scr.sx + halfW,
-              y2: labelY + 7,
-            };
-            if (!overlapsAny(placedLabels, labelRect)) {
-              placedLabels.push(labelRect);
+            if (placedLabels.tryPlace(scr.sx - halfW, labelY - 7, scr.sx + halfW, labelY + 7)) {
               ctx.rotate(-cam.rotationRad);
               ctx.font = `600 ${10 * invZ}px "Plus Jakarta Sans", sans-serif`;
               ctx.textAlign = 'center';
@@ -2518,15 +2774,23 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           ctx.stroke();
         }
 
-        ctx.save();
-        ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(15, 23, 42, 0.18)';
-        ctx.shadowBlur = 8;
-        ctx.shadowOffsetY = 2;
+        const carShadowSprite = getRadialShadowSprite(
+          isDark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(15, 23, 42, 0.16)'
+        );
+        if (carShadowSprite) {
+          const haloR = cr * 1.48;
+          ctx.drawImage(
+            carShadowSprite,
+            -haloR * 1.45,
+            -haloR * 1.45 + 2 * invZ,
+            haloR * 2.9,
+            haloR * 2.9
+          );
+        }
         ctx.beginPath();
         ctx.arc(0, 0, cr * 1.48, 0, Math.PI * 2);
         ctx.fillStyle = haloFill;
         ctx.fill();
-        ctx.restore();
 
         ctx.beginPath();
         ctx.arc(0, 0, cr * 1.48, 0, Math.PI * 2);
@@ -2789,7 +3053,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
 
         for (let gx = qMinGX; gx <= qMaxGX; gx++) {
           for (let gz = qMinGZ; gz <= qMaxGZ; gz++) {
-            const cellList = QUAD_GRID.get(`${gx},${gz}`);
+            const cellList = QUAD_GRID.get(packCanvasGridKey(gx, gz));
             if (!cellList) continue;
             for (let k = 0; k < cellList.length; k++) {
               const idx = cellList[k];
@@ -2967,7 +3231,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
 
           for (let gx = uMinGX; gx <= uMaxGX; gx++) {
             for (let gz = uMinGZ; gz <= uMaxGZ; gz++) {
-              const list = URBAN_GRID.get(`${gx},${gz}`);
+              const list = URBAN_GRID.get(packCanvasGridKey(gx, gz));
               if (!list) continue;
               for (let k = 0; k < list.length; k++) {
                 const b = list[k];
@@ -3365,14 +3629,14 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           }
         }
 
-        // 8. 3D Collectibles (Smash Gates & Billboards projected at exact world Y)
-        if ((s.layers.smashGates || s.layers.billboards) && cam.zoom >= 0.11) {
+        // 8. 3D Collectibles (Smash Gates, Billboards & Super Jumps projected at exact world Y)
+        if ((s.layers.smashGates || s.layers.billboards || s.layers.superJumps) && cam.zoom >= 0.08) {
           ctx.save();
           ctx.strokeStyle = isDark ? '#111827' : '#FFFFFF';
           ctx.lineWidth = 1.2;
           const sr = 4.5;
 
-          if (s.layers.smashGates) {
+          if (s.layers.smashGates && cam.zoom >= 0.11) {
             ctx.fillStyle = isDark ? '#FBBF24' : '#F59E0B';
             ctx.beginPath();
             for (let i = 0; i < SMASH_GATE_COORDS.length; i += 3) {
@@ -3400,7 +3664,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             ctx.stroke();
           }
 
-          if (s.layers.billboards) {
+          if (s.layers.billboards && cam.zoom >= 0.11) {
             const br = sr * 0.9;
             ctx.fillStyle = isDark ? '#F87171' : '#DC2626';
             ctx.beginPath();
@@ -3424,6 +3688,36 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             ctx.fill();
             ctx.stroke();
           }
+
+          if (s.layers.superJumps) {
+            const jr = 5.8;
+            ctx.fillStyle = isDark ? '#22D3EE' : '#0891B2';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            for (let i = 0; i < SUPER_JUMP_COORDS.length; i += 3) {
+              const jxW = SUPER_JUMP_COORDS[i];
+              const jyW = SUPER_JUMP_COORDS[i + 1] + 2.2;
+              const jzW = SUPER_JUMP_COORDS[i + 2];
+              if (jxW < vMinX || jxW > vMaxX || jzW < vMinZ || jzW > vMaxZ) continue;
+              const pt = projectPoint3D(camProj, jxW, jyW, jzW);
+              if (!pt) continue;
+              const idx = i / 3;
+              hitCache.collectibles.push({
+                x: jxW,
+                y: SUPER_JUMP_COORDS[i + 1],
+                z: jzW,
+                sx: pt.sx,
+                sy: pt.sy,
+                label: `Super Jump #${idx + 1} · ${SUPER_JUMP_NAMES[idx]}`,
+              });
+              ctx.moveTo(pt.sx, pt.sy - jr * 1.15);
+              ctx.lineTo(pt.sx + jr, pt.sy + jr * 0.78);
+              ctx.lineTo(pt.sx - jr, pt.sy + jr * 0.78);
+              ctx.closePath();
+            }
+            ctx.fill();
+            ctx.stroke();
+          }
           ctx.restore();
         }
 
@@ -3436,9 +3730,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
           if (sh.x < vMinX || sh.x > vMaxX || sh.z < vMinZ || sh.z > vMaxZ) continue;
           const pt = projectPoint3D(camProj, sh.x, sh.y, sh.z);
           if (!pt || pt.sy < 12 || pt.sy > height - 12) continue;
-          const rect: ScreenRect = { x1: pt.sx - 20, y1: pt.sy - 10, x2: pt.sx + 20, y2: pt.sy + 10 };
-          if (overlapsAny(placedLabels, rect)) continue;
-          placedLabels.push(rect);
+          if (!placedLabels.tryPlace(pt.sx - 20, pt.sy - 10, pt.sx + 20, pt.sy + 10)) continue;
 
           const sw = 36;
           const shH = 17;
@@ -3462,9 +3754,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             const pt = projectPoint3D(camProj, anchor.x, anchor.y, anchor.z);
             if (!pt || pt.sy < 12 || pt.sy > height - 12) continue;
             const halfW = anchor.name.length * 3.4 + 10;
-            const rect: ScreenRect = { x1: pt.sx - halfW, y1: pt.sy - 9, x2: pt.sx + halfW, y2: pt.sy + 9 };
-            if (overlapsAny(placedLabels, rect)) continue;
-            placedLabels.push(rect);
+            if (!placedLabels.tryPlace(pt.sx - halfW, pt.sy - 9, pt.sx + halfW, pt.sy + 9)) continue;
 
             ctx.lineWidth = 3;
             ctx.strokeStyle = isDark ? 'rgba(30,35,43,0.94)' : 'rgba(244,245,246,0.95)';
@@ -3489,9 +3779,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             );
             if (!pt) continue;
             const halfW = d.name.length * 3.8 + 8;
-            const rect: ScreenRect = { x1: pt.sx - halfW, y1: pt.sy - 9, x2: pt.sx + halfW, y2: pt.sy + 9 };
-            if (overlapsAny(placedLabels, rect)) continue;
-            placedLabels.push(rect);
+            if (!placedLabels.tryPlace(pt.sx - halfW, pt.sy - 9, pt.sx + halfW, pt.sy + 9)) continue;
 
             ctx.lineWidth = 3;
             ctx.strokeStyle = isDark ? 'rgba(30,35,43,0.92)' : 'rgba(244,245,246,0.95)';
@@ -3507,7 +3795,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         if (s.layers.pois) {
           const isFarOverview = cam.zoom < 0.14;
           const baseR = isFarOverview ? 6.5 : 8.5;
-          const sortedPois: Array<{ poi: MapPOI; basePt: NonNullable<ReturnType<typeof projectPoint3D>>; headPt: NonNullable<ReturnType<typeof projectPoint3D>> }> = [];
+          const sortedPois = SORTED_3D_POIS_BUF;
+          sortedPois.length = 0;
 
           for (const poi of PARADISE_POIS) {
             if (!s.layers.poiCategories[poi.type]) continue;
@@ -3548,9 +3837,8 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
               ctx.roundRect(headPt.sx - w / 2, iconY - w / 2, w, w, baseR * 0.25);
             } else if (poi.type === 'junkyard') {
               for (let k = 0; k < 6; k++) {
-                const ang = (Math.PI / 3) * k - Math.PI / 6;
-                const px = headPt.sx + Math.cos(ang) * baseR;
-                const py = iconY + Math.sin(ang) * baseR;
+                const px = headPt.sx + HEX_COS[k] * baseR;
+                const py = iconY + HEX_SIN[k] * baseR;
                 if (k === 0) ctx.moveTo(px, py);
                 else ctx.lineTo(px, py);
               }
@@ -3565,19 +3853,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             ctx.stroke();
 
             const glyph =
-              poi.type === 'gas_station'
-                ? 'G'
-                : poi.type === 'repair_shop'
-                  ? 'R'
-                  : poi.type === 'paint_shop'
-                    ? 'P'
-                    : poi.type === 'junkyard'
-                      ? 'J'
-                      : poi.type === 'car_park'
-                        ? 'P'
-                        : poi.isRaceFinish
-                          ? '⚑'
-                          : '★';
+              poi.type === 'landmark' && poi.isRaceFinish ? '⚑' : POI_GLYPH[poi.type];
             ctx.fillStyle = isDark ? '#16181C' : '#FFFFFF';
             ctx.font = `700 ${baseR}px "Plus Jakarta Sans", sans-serif`;
             ctx.textAlign = 'center';
@@ -3591,14 +3867,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
             if (wantsLabel) {
               const halfW = poi.name.length * 3.2 + 8;
               const labelY = iconY - baseR - 9;
-              const rect: ScreenRect = {
-                x1: headPt.sx - halfW,
-                y1: labelY - 8,
-                x2: headPt.sx + halfW,
-                y2: labelY + 8,
-              };
-              if (!overlapsAny(placedLabels, rect)) {
-                placedLabels.push(rect);
+              if (placedLabels.tryPlace(headPt.sx - halfW, labelY - 8, headPt.sx + halfW, labelY + 8)) {
                 ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
                 ctx.lineWidth = 3;
                 ctx.strokeStyle = isDark ? 'rgba(30,35,43,0.95)' : 'rgba(244,245,246,0.95)';
@@ -3823,14 +4092,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
               `Rival ${rp.slot + 1}`;
             const halfW = Math.min(72, tag.length * 3.1 + 8);
             const labelY = rpPt.sy - 17;
-            const labelRect: ScreenRect = {
-              x1: rpPt.sx - halfW,
-              y1: labelY - 7,
-              x2: rpPt.sx + halfW,
-              y2: labelY + 7,
-            };
-            if (!overlapsAny(placedLabels, labelRect)) {
-              placedLabels.push(labelRect);
+            if (placedLabels.tryPlace(rpPt.sx - halfW, labelY - 7, rpPt.sx + halfW, labelY + 7)) {
               ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
               ctx.textAlign = 'center';
               ctx.textBaseline = 'middle';
@@ -3881,9 +4143,19 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
 
           ctx.save();
           ctx.scale(1, pitchSquashY);
-          ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.52)' : 'rgba(15, 23, 42, 0.2)';
-          ctx.shadowBlur = 10;
-          ctx.shadowOffsetY = 3;
+          const carShadow3D = getRadialShadowSprite(
+            isDark ? 'rgba(0, 0, 0, 0.44)' : 'rgba(15, 23, 42, 0.18)'
+          );
+          if (carShadow3D) {
+            const haloR = cr * 1.48;
+            ctx.drawImage(
+              carShadow3D,
+              -haloR * 1.45,
+              -haloR * 1.45 + 3,
+              haloR * 2.9,
+              haloR * 2.9
+            );
+          }
           ctx.beginPath();
           ctx.arc(0, 0, cr * 1.48, 0, Math.PI * 2);
           ctx.fillStyle = haloFill;
@@ -4013,15 +4285,14 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         ctx.save();
         ctx.translate(ex, ey);
 
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.34)';
-        ctx.shadowBlur = 8;
-        ctx.shadowOffsetY = 2;
+        const beaconShadow = getRadialShadowSprite('rgba(0, 0, 0, 0.30)');
+        if (beaconShadow) {
+          ctx.drawImage(beaconShadow, -22, -20, 44, 44);
+        }
         ctx.beginPath();
         ctx.arc(0, 0, 15, 0, Math.PI * 2);
         ctx.fillStyle = fillHex;
         ctx.fill();
-        ctx.restore();
 
         ctx.beginPath();
         ctx.arc(0, 0, 15, 0, Math.PI * 2);
@@ -4090,83 +4361,25 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       const { x: compassX, y: compassY } = getCompassPosition(width);
       const compassR = 20;
 
-      hoveredTargetRef.current = null;
       const hPtr = pointerHoverScreenRef.current;
-      if (hPtr && gestureRef.current.activePointers.size === 0) {
-        if (Math.hypot(hPtr.sx - compassX, hPtr.sy - compassY) <= 24) {
-          hoveredTargetRef.current = {
-            kind: 'compass',
-            label: !s.followCar && Math.abs(cam.rotationRad) > 0.03 ? 'Reset North-Up' : isHeadingMode ? 'Switch to North-Up' : 'Switch to Heading-Up',
-            markerSx: compassX,
-            markerSy: compassY,
-          };
-        } else if (
-          nextCarEdgeHit &&
-          Math.hypot(hPtr.sx - nextCarEdgeHit.sx, hPtr.sy - nextCarEdgeHit.sy) <= 24
-        ) {
-          hoveredTargetRef.current = {
-            kind: 'car_edge',
-            label: 'Back to GPS Marker',
-            markerSx: nextCarEdgeHit.sx,
-            markerSy: nextCarEdgeHit.sy,
-          };
-        } else {
-          let bestDist = 24;
-          for (let i = 0; i < hitCache.players.length; i++) {
-            const entry = hitCache.players[i];
-            const d = Math.hypot(entry.sx - hPtr.sx, entry.sy - hPtr.sy);
-            if (d < bestDist) {
-              bestDist = d;
-              const vName = lookupVehicleById(entry.player.vehicleId)?.name;
-              const pName = entry.player.name || vName || `Rival ${entry.player.slot + 1}`;
-              hoveredTargetRef.current = {
-                kind: 'player',
-                label: pName,
-                sub: formatMapDistance(Math.hypot(entry.player.x - sc.x, entry.player.z - sc.z), s.unit),
-                markerSx: entry.sx,
-                markerSy: entry.sy,
-              };
-            }
-          }
-          if (!hoveredTargetRef.current && s.layers.pois) {
-            bestDist = 22;
-            for (let i = 0; i < hitCache.pois.length; i++) {
-              const entry = hitCache.pois[i];
-              const d = Math.hypot(entry.sx - hPtr.sx, entry.sy - hPtr.sy);
-              if (d < bestDist) {
-                bestDist = d;
-                hoveredTargetRef.current = {
-                  kind: 'poi',
-                  label: entry.poi.name,
-                  sub: `${POI_CATEGORY_META[entry.poi.type].label} · ${formatMapDistance(
-                    Math.hypot(entry.poi.x - sc.x, entry.poi.z - sc.z),
-                    s.unit
-                  )}`,
-                  markerSx: entry.sx,
-                  markerSy: entry.sy,
-                };
-              }
-            }
-          }
-          if (!hoveredTargetRef.current && (s.layers.smashGates || s.layers.billboards)) {
-            bestDist = 16;
-            for (let i = 0; i < hitCache.collectibles.length; i++) {
-              const entry = hitCache.collectibles[i];
-              const d = Math.hypot(entry.sx - hPtr.sx, entry.sy - hPtr.sy);
-              if (d < bestDist) {
-                bestDist = d;
-                hoveredTargetRef.current = {
-                  kind: 'collectible',
-                  label: entry.label,
-                  sub: formatMapDistance(Math.hypot(entry.x - sc.x, entry.z - sc.z), s.unit),
-                  markerSx: entry.sx,
-                  markerSy: entry.sy,
-                };
-              }
-            }
-          }
-        }
-      }
+      hoveredTargetRef.current =
+        hPtr && gestureRef.current.activePointers.size === 0
+          ? resolveHoveredMapTarget(
+              hPtr.sx,
+              hPtr.sy,
+              width,
+              cam.rotationRad,
+              sc.x,
+              sc.z,
+              s.unit,
+              s.followCar,
+              s.headingUp,
+              s.layers.pois,
+              Boolean(s.layers.smashGates || s.layers.billboards || s.layers.superJumps),
+              nextCarEdgeHit,
+              hitCache
+            )
+          : null;
 
       if (gestureRef.current.activePointers.size === 0) {
         canvas.style.cursor = hoveredTargetRef.current ? 'pointer' : 'grab';
@@ -4192,14 +4405,16 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
         const bx = Math.max(12 + boxW * 0.5, Math.min(width - 12 - boxW * 0.5, hovered.markerSx));
         const by = hovered.markerSy < 76 ? hovered.markerSy + 22 + boxH * 0.5 : hovered.markerSy - 18 - boxH * 0.5;
 
-        ctx.shadowColor = isDark ? 'rgba(0,0,0,0.45)' : 'rgba(15,23,42,0.16)';
-        ctx.shadowBlur = 10;
-        ctx.shadowOffsetY = 2;
+        // Soft layered elevation shadow (avoids slow CPU shadowBlur)
+        ctx.beginPath();
+        ctx.roundRect(bx - boxW * 0.5 - 1, by - boxH * 0.5 + 2, boxW + 2, boxH + 2, 9);
+        ctx.fillStyle = isDark ? 'rgba(0,0,0,0.30)' : 'rgba(15,23,42,0.11)';
+        ctx.fill();
+
         ctx.beginPath();
         ctx.roundRect(bx - boxW * 0.5, by - boxH * 0.5, boxW, boxH, 8);
         ctx.fillStyle = isDark ? 'rgba(22, 24, 28, 0.96)' : 'rgba(255, 255, 255, 0.97)';
         ctx.fill();
-        ctx.shadowColor = 'transparent';
         ctx.lineWidth = 1;
         ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.12)';
         ctx.stroke();
@@ -4224,15 +4439,16 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       ctx.translate(compassX, compassY);
       ctx.globalAlpha = isHeadingMode || isCompassHovered ? 0.96 : 0.8;
 
-      ctx.save();
-      ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(15, 23, 42, 0.14)';
-      ctx.shadowBlur = 10;
-      ctx.shadowOffsetY = 2;
+      const compassShadow = getRadialShadowSprite(
+        isDark ? 'rgba(0, 0, 0, 0.36)' : 'rgba(15, 23, 42, 0.13)'
+      );
+      if (compassShadow) {
+        ctx.drawImage(compassShadow, -compassR * 1.45, -compassR * 1.45 + 2, compassR * 2.9, compassR * 2.9);
+      }
       ctx.beginPath();
       ctx.arc(0, 0, compassR, 0, Math.PI * 2);
       ctx.fillStyle = isDark ? 'rgba(22, 24, 29, 0.86)' : 'rgba(255, 255, 255, 0.92)';
       ctx.fill();
-      ctx.restore();
 
       ctx.beginPath();
       ctx.arc(0, 0, compassR, 0, Math.PI * 2);
@@ -4399,6 +4615,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
       if (softwareTimerId !== 0) window.clearTimeout(softwareTimerId);
       window.removeEventListener('resize', onResize);
+      resizeObserver?.disconnect();
     };
   }, []);
 
@@ -4485,19 +4702,50 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const g = gestureRef.current;
-    const rect = e.currentTarget.getBoundingClientRect();
     const prev = g.activePointers.get(e.pointerId);
 
     if (!prev) {
       if (e.pointerType === 'mouse' && g.activePointers.size === 0) {
-        pointerHoverScreenRef.current = {
-          sx: e.clientX - rect.left,
-          sy: e.clientY - rect.top,
-        };
-        scheduleRenderRef.current();
+        const vp = viewportRef.current;
+        const sx = e.clientX - vp.left;
+        const sy = e.clientY - vp.top;
+        pointerHoverScreenRef.current = { sx, sy };
+
+        const s = stateRef.current;
+        const cam = camRef.current;
+        const sc = smoothCarRef.current;
+        const nextHover = resolveHoveredMapTarget(
+          sx,
+          sy,
+          vp.w || window.innerWidth,
+          cam.rotationRad,
+          sc.x,
+          sc.z,
+          s.unit,
+          s.followCar,
+          s.headingUp,
+          s.layers.pois,
+          Boolean(s.layers.smashGates || s.layers.billboards || s.layers.superJumps),
+          carEdgeHitRef.current,
+          interactiveHitCacheRef.current
+        );
+        const prevHover = hoveredTargetRef.current;
+        const changed =
+          (prevHover === null) !== (nextHover === null) ||
+          (prevHover !== null &&
+            nextHover !== null &&
+            (prevHover.kind !== nextHover.kind || prevHover.label !== nextHover.label));
+        e.currentTarget.style.cursor = nextHover ? 'pointer' : 'grab';
+        if (changed) {
+          hoveredTargetRef.current = nextHover;
+          scheduleRenderRef.current();
+        }
       }
       return;
     }
+    const rect = e.currentTarget.getBoundingClientRect();
+    viewportRef.current.left = rect.left;
+    viewportRef.current.top = rect.top;
     pointerHoverScreenRef.current = null;
     g.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -4727,7 +4975,7 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
       }
 
       // 2. Screen-space collectible picking
-      if (s.layers.smashGates || s.layers.billboards) {
+      if (s.layers.smashGates || s.layers.billboards || s.layers.superJumps) {
         let bestCollectible: { x: number; y: number; z: number; label: string } | null = null;
         let closestPx = 18;
         for (let i = 0; i < hitCache.collectibles.length; i++) {
@@ -4789,12 +5037,15 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
   };
 
   const handlePointerLeave = () => {
+    const hadHover = hoveredTargetRef.current !== null;
     pointerHoverScreenRef.current = null;
     hoveredTargetRef.current = null;
     if (canvasRef.current && gestureRef.current.activePointers.size === 0) {
       canvasRef.current.style.cursor = 'grab';
     }
-    scheduleRenderRef.current();
+    if (hadHover) {
+      scheduleRenderRef.current();
+    }
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
@@ -4805,17 +5056,18 @@ export const VectorMapCanvas: React.FC<VectorMapCanvasProps> = ({
     if (stateRef.current.followCar && stateRef.current.headingUp) {
       manualDriveZoomRef.current = true;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const sx = e.clientX - rect.left;
-    const sy = e.clientY - rect.top;
+    const vp = viewportRef.current;
+    const sx = e.clientX - vp.left;
+    const sy = e.clientY - vp.top;
     const baseZoom = zoomAnimRef.current?.targetZoom ?? camRef.current.zoom;
-    const factor = e.deltaY < 0 ? 1.18 : 0.85;
+    const rawDy =
+      e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * 320 : e.deltaY;
+    const clampedDy = Math.max(-220, Math.min(220, rawDy));
+    if (Math.abs(clampedDy) < 0.01) return;
+    const factor = Math.exp(-clampedDy * 0.0022);
     const nextZoom = Math.max(0.05, Math.min(2.8, baseZoom * factor));
 
-    const prefersReducedMotion = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
-    if (prefersReducedMotion) {
+    if (prefersReducedMotionRef.current) {
       zoomAnimRef.current = null;
       zoomAtScreenPoint(e.clientX, e.clientY, nextZoom);
     } else {

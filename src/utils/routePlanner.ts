@@ -62,9 +62,10 @@ interface RoadGraph {
   inMainComp: Uint8Array;
   flowMap: Array<LaneFlowInfo | null>;
   adj: GraphEdge[][];
-  snapGrid: Map<string, number[]>;
+  snapGrid: Map<number, number[]>;
 }
 
+const packRouteGridKey = (gx: number, gz: number) => ((gx + 2048) << 12) | (gz + 2048);
 const SNAP_CELL_SIZE = 140;
 const PORTAL_MATCH_TOL = 0.45;
 const PORTAL_SUB_MAX_DY = 5.5;
@@ -131,7 +132,7 @@ interface LaneFlowInfo {
 
 function buildOneWayFlowMap(cls: RoadClass[]): Array<LaneFlowInfo | null> {
   const LANE_CELL = 80;
-  const laneGrid = new Map<string, Array<{ mx: number; mz: number; ux: number; uz: number }>>();
+  const laneGrid = new Map<number, Array<{ mx: number; mz: number; ux: number; uz: number }>>();
 
   let ptr = 0;
   const len = TRAFFIC_LANE_DATA.length;
@@ -147,7 +148,7 @@ function buildOneWayFlowMap(cls: RoadClass[]): Array<LaneFlowInfo | null> {
       if (segLen < 0.5) continue;
       const mx = (ax + bx) * 0.5;
       const mz = (az + bz) * 0.5;
-      const key = `${Math.floor(mx / LANE_CELL)},${Math.floor(mz / LANE_CELL)}`;
+      const key = packRouteGridKey(Math.floor(mx / LANE_CELL), Math.floor(mz / LANE_CELL));
       let bucket = laneGrid.get(key);
       if (!bucket) {
         bucket = [];
@@ -183,7 +184,7 @@ function buildOneWayFlowMap(cls: RoadClass[]): Array<LaneFlowInfo | null> {
 
     for (let dx = -1; dx <= 1; dx++) {
       for (let dz = -1; dz <= 1; dz++) {
-        const list = laneGrid.get(`${gx + dx},${gz + dz}`);
+        const list = laneGrid.get(packRouteGridKey(gx + dx, gz + dz));
         if (!list) continue;
         for (let k = 0; k < list.length; k++) {
           const seg = list[k];
@@ -245,7 +246,7 @@ function getRoadGraph(): RoadGraph {
   const isTunnel = new Uint8Array(ROAD_SECTION_COUNT);
   const streetRef = new Int32Array(ROAD_SECTION_COUNT);
   const adj: GraphEdge[][] = Array.from({ length: ROAD_SECTION_COUNT }, () => []);
-  const snapGrid = new Map<string, number[]>();
+  const snapGrid = new Map<number, number[]>();
 
   // Pass 1: Decode quad metadata & snap grid first so Pass 2 flow-map knows classes
   for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
@@ -285,7 +286,7 @@ function getRoadGraph(): RoadGraph {
 
     const sx = Math.floor(cx[i] / SNAP_CELL_SIZE);
     const sz = Math.floor(cz[i] / SNAP_CELL_SIZE);
-    const sKey = `${sx},${sz}`;
+    const sKey = packRouteGridKey(sx, sz);
     let sBucket = snapGrid.get(sKey);
     if (!sBucket) {
       sBucket = [];
@@ -297,7 +298,7 @@ function getRoadGraph(): RoadGraph {
   const flowMap = buildOneWayFlowMap(cls);
 
   // Pass 2: Connect ONLY true physical portal seams (never jumping bridge boundaries / guardrails)
-  const portalGrid = new Map<string, PortalEntry[]>();
+  const portalGrid = new Map<number, PortalEntry[]>();
   const PORTAL_CELL = 40;
 
   for (let i = 0; i < ROAD_SECTION_COUNT; i++) {
@@ -345,7 +346,7 @@ function getRoadGraph(): RoadGraph {
 
       for (let dx = -1; dx <= 1; dx++) {
         for (let dz = -1; dz <= 1; dz++) {
-          const list = portalGrid.get(`${gx + dx},${gz + dz}`);
+          const list = portalGrid.get(packRouteGridKey(gx + dx, gz + dz));
           if (!list) continue;
           for (let p = 0; p < list.length; p++) {
             const pB = list[p];
@@ -421,7 +422,7 @@ function getRoadGraph(): RoadGraph {
         }
       }
 
-      const pKey = `${gx},${gz}`;
+      const pKey = packRouteGridKey(gx, gz);
       let pBucket = portalGrid.get(pKey);
       if (!pBucket) {
         pBucket = [];
@@ -506,7 +507,7 @@ function snapToRoadNode(
   for (const radius of [2, 5, 10]) {
     for (let dx = -radius; dx <= radius; dx++) {
       for (let dz = -radius; dz <= radius; dz++) {
-        const bucket = graph.snapGrid.get(`${gx + dx},${gz + dz}`);
+        const bucket = graph.snapGrid.get(packRouteGridKey(gx + dx, gz + dz));
         if (!bucket) continue;
         for (let k = 0; k < bucket.length; k++) {
           const idx = bucket[k];
@@ -542,6 +543,11 @@ class MinHeap {
 
   get size() {
     return this.nodes.length;
+  }
+
+  clear() {
+    this.nodes.length = 0;
+    this.scores.length = 0;
   }
 
   push(node: number, fScore: number) {
@@ -588,6 +594,11 @@ class MinHeap {
     this.scores[b] = ts;
   }
 }
+
+const astarGScore = new Float64Array(ROAD_SECTION_COUNT);
+const astarCameFrom = new Int32Array(ROAD_SECTION_COUNT);
+const astarClosed = new Uint8Array(ROAD_SECTION_COUNT);
+const astarHeap = new MinHeap();
 
 interface RawRoutePoint {
   x: number;
@@ -1130,9 +1141,12 @@ export function findFastestRoute(
 
   if (startNode === -1 || goalNode === -1) return null;
 
-  const gScore = new Float64Array(ROAD_SECTION_COUNT).fill(Infinity);
-  const cameFrom = new Int32Array(ROAD_SECTION_COUNT).fill(-1);
-  const closed = new Uint8Array(ROAD_SECTION_COUNT);
+  const gScore = astarGScore;
+  const cameFrom = astarCameFrom;
+  const closed = astarClosed;
+  gScore.fill(Infinity);
+  cameFrom.fill(-1);
+  closed.fill(0);
 
   const goalX = graph.cx[goalNode];
   const goalZ = graph.cz[goalNode];
@@ -1144,7 +1158,8 @@ export function findFastestRoute(
   const moveUz = hasMovingHeading ? -Math.cos(moveRad) : 0;
 
   gScore[startNode] = 0;
-  const open = new MinHeap();
+  const open = astarHeap;
+  open.clear();
   open.push(startNode, Math.hypot(goalX - graph.cx[startNode], goalZ - graph.cz[startNode]));
 
   let found = false;
@@ -1363,7 +1378,7 @@ export function computeRouteProgress(
 
   // Project car position onto closest 3D-disambiguated route segment
   let bestScoreSq = Infinity;
-  let bestDistXZ = Infinity;
+  let bestDXZSq = Infinity;
   let bestDy = 0;
   let bestLayer = 0;
   let bestTunnel = false;
@@ -1395,7 +1410,7 @@ export function computeRouteProgress(
     const scoreSq = dXZSq + (dy > 5.5 ? dy * dy * 144 : dy * dy * 4);
     if (scoreSq < bestScoreSq) {
       bestScoreSq = scoreSq;
-      bestDistXZ = Math.sqrt(dXZSq);
+      bestDXZSq = dXZSq;
       bestDy = dy;
       bestLayer = t > 0.5 ? (pts[i + 1].layer ?? 0) : (pts[i].layer ?? 0);
       bestTunnel = Boolean(t > 0.5 ? pts[i + 1].isTunnel : pts[i].isTunnel);
@@ -1403,6 +1418,8 @@ export function computeRouteProgress(
     }
     runningM += segLen;
   }
+
+  const bestDistXZ = Math.sqrt(bestDXZSq);
 
   // Vertical separation > 6.5m means the car dropped off or drove under an elevated route deck
   const isOffRouteVertically = bestDy > 6.5;

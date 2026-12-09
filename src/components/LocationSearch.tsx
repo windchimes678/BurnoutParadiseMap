@@ -10,9 +10,15 @@ import {
   Search,
   Wrench,
   X,
+  Zap,
 } from 'lucide-react';
 import { DISTRICTS, DISTRICT_LABELS } from '../data/paradiseBasemap';
-import { PARADISE_POIS, POI_CATEGORY_META } from '../data/paradisePOIs';
+import {
+  PARADISE_POIS,
+  POI_CATEGORY_META,
+  SUPER_JUMP_COORDS,
+  SUPER_JUMP_NAMES,
+} from '../data/paradisePOIs';
 import { ROAD_LABEL_ANCHORS } from '../data/paradiseRoadData';
 import { DriveTheme, MapPOI, POICategory, SpeedUnit } from '../types/navigation';
 import { resolveDistrictAt } from '../utils/mapLookup';
@@ -20,7 +26,7 @@ import { formatRouteDistance } from '../utils/routePlanner';
 
 export interface SearchableLocation {
   id: string;
-  kind: 'poi' | 'street' | 'district';
+  kind: 'poi' | 'street' | 'district' | 'super_jump';
   name: string;
   subtitle: string;
   x: number;
@@ -33,11 +39,12 @@ export interface SearchableLocation {
   searchKey: string;
 }
 
-type SearchFilter = 'all' | 'race_finish' | POICategory;
+type SearchFilter = 'all' | 'race_finish' | 'super_jump' | POICategory;
 
 const FILTER_TABS: Array<{ id: SearchFilter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'race_finish', label: 'Races' },
+  { id: 'super_jump', label: 'Jumps' },
   { id: 'repair_shop', label: 'Repair' },
   { id: 'gas_station', label: 'Gas' },
   { id: 'paint_shop', label: 'Paint' },
@@ -125,17 +132,42 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
       });
     }
 
+    for (let i = 0; i < SUPER_JUMP_NAMES.length; i++) {
+      const idx = i * 3;
+      const x = SUPER_JUMP_COORDS[idx];
+      const y = SUPER_JUMP_COORDS[idx + 1];
+      const z = SUPER_JUMP_COORDS[idx + 2];
+      const name = SUPER_JUMP_NAMES[i];
+      const distName = DISTRICT_LABELS[resolveDistrictAt(x, z)];
+      items.push({
+        id: `sj_${i + 1}`,
+        kind: 'super_jump',
+        name: `Super Jump #${i + 1} · ${name}`,
+        subtitle: `Super Jump · ${distName}`,
+        x,
+        y,
+        z,
+        zoom: 0.58,
+        colorLight: '#0891B2',
+        colorDark: '#22D3EE',
+        searchKey: `super jump #${i + 1} ${name} ${distName} ramp stunt`.toLowerCase(),
+      });
+    }
+
     return items;
   }, []);
 
   const results = useMemo(() => {
+    if (!open) return [];
     const q = query.trim().toLowerCase();
     const pool =
       filter === 'all'
         ? catalog
         : filter === 'race_finish'
           ? catalog.filter((item) => item.kind === 'poi' && Boolean(item.poi?.isRaceFinish))
-          : catalog.filter((item) => item.kind === 'poi' && item.poi?.type === filter);
+          : filter === 'super_jump'
+            ? catalog.filter((item) => item.kind === 'super_jump')
+            : catalog.filter((item) => item.kind === 'poi' && item.poi?.type === filter);
 
     if (!q) {
       const browseItems =
@@ -174,9 +206,10 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
         a.item.name.localeCompare(b.item.name)
     );
     return scored.slice(0, 14).map(({ item, distM }) => ({ item, distM }));
-  }, [carPos.x, carPos.z, catalog, filter, query]);
+  }, [carPos.x, carPos.z, catalog, filter, open, query]);
 
   const nearestByCategory = useMemo(() => {
+    if (!open) return [];
     const categories: Array<{
       type: POICategory;
       shortLabel: string;
@@ -203,7 +236,7 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
         return bestItem ? { ...cat, item: bestItem, distM: bestDist } : null;
       })
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-  }, [carPos.x, carPos.z, catalog]);
+  }, [carPos.x, carPos.z, catalog, open]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -389,6 +422,8 @@ export const LocationSearch: React.FC<LocationSearchProps> = ({
                         >
                           {item.kind === 'district' ? (
                             <Navigation2 className="w-3.5 h-3.5" />
+                          ) : item.kind === 'super_jump' ? (
+                            <Zap className="w-3.5 h-3.5" />
                           ) : item.poi?.isRaceFinish ? (
                             <Flag className="w-3.5 h-3.5" />
                           ) : (

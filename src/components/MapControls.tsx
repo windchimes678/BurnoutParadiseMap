@@ -20,6 +20,7 @@ const LAYER_LABELS: Array<{ key: BooleanLayerKey; label: string }> = [
   { key: 'pois', label: 'Landmarks & Services' },
   { key: 'smashGates', label: 'Smash Gates (400)' },
   { key: 'billboards', label: 'Burnout Billboards (120)' },
+  { key: 'superJumps', label: 'Super Jumps (50)' },
   { key: 'trafficLanes', label: 'Traffic Lanes (B5TRAFFIC)' },
   { key: 'shortcuts', label: 'Alleys & Shortcuts' },
   { key: 'streetLabels', label: 'Street Names' },
@@ -91,6 +92,7 @@ export const MapUtilityControls: React.FC<MapUtilityControlsProps> = ({
     hiddenPoiCatCount > 0 ||
     layers.smashGates ||
     layers.billboards ||
+    !layers.superJumps ||
     !layers.pois ||
     !layers.buildings;
 

@@ -88,6 +88,7 @@ const DEFAULT_LAYERS: MapLayerVisibility = {
   buildings: true,
   smashGates: false,
   billboards: false,
+  superJumps: true,
 };
 
 interface InspectedPoint {
@@ -198,6 +199,10 @@ export default function App() {
           typeof parsed.billboards === 'boolean'
             ? parsed.billboards
             : DEFAULT_LAYERS.billboards,
+        superJumps:
+          typeof parsed.superJumps === 'boolean'
+            ? parsed.superJumps
+            : DEFAULT_LAYERS.superJumps,
       };
     } catch {
       return DEFAULT_LAYERS;
@@ -627,8 +632,22 @@ export default function App() {
 
     if (!matchedPoi && !hasCoords) return;
 
+    if (
+      matchedPoi &&
+      (handledRaceKeyRef.current === matchedPoi.id || dismissedRaceKeyRef.current === matchedPoi.id)
+    ) {
+      return;
+    }
+
     const finishX = matchedPoi ? matchedPoi.x : frame.raceFinishX!;
     const finishZ = matchedPoi ? matchedPoi.z : frame.raceFinishZ!;
+    if (!matchedPoi && rawName) {
+      const prelimKey = `${Math.round(finishX)}_${Math.round(finishZ)}_${rawName.toLowerCase()}`;
+      if (handledRaceKeyRef.current === prelimKey || dismissedRaceKeyRef.current === prelimKey) {
+        return;
+      }
+    }
+
     const finishLookup = lookupRoadAt(
       finishX,
       finishZ,
@@ -839,6 +858,10 @@ export default function App() {
     ? Math.hypot(inspectedX - frame.x, inspectedZ - frame.z)
     : 0;
 
+  const searchQx = Math.round(frame.x / 25) * 25;
+  const searchQz = Math.round(frame.z / 25) * 25;
+  const searchCarPos = useMemo(() => ({ x: searchQx, z: searchQz }), [searchQx, searchQz]);
+
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#9CC7F7] dark:bg-[#0F2138] select-none">
       {/* Full-bleed Game-Accurate Vector Map */}
@@ -894,7 +917,7 @@ export default function App() {
       <div className="pointer-events-none fixed top-3 left-3 z-30 pt-safe flex flex-col gap-2 w-[calc(100vw-76px)] sm:w-84 max-w-sm">
         <LocationSearch
           theme={theme}
-          carPos={{ x: frame.x, z: frame.z }}
+          carPos={searchCarPos}
           unit={unit}
           onSelect={handleSelectSearchLocation}
           onRoute={handleRouteSearchLocation}

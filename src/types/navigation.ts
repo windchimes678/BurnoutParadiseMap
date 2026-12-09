@@ -110,6 +110,7 @@ export interface MapLayerVisibility {
   buildings: boolean;
   smashGates: boolean;
   billboards: boolean;
+  superJumps: boolean;
 }
 
 export interface RoadLookupResult {
